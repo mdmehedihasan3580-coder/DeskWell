@@ -1,0 +1,6 @@
+{
+  "name": "DeskWell",
+  "description": "A calm, desktop-style health and screen-time companion that reminds you to stand up, drink water, rest your eyes, and stretch.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

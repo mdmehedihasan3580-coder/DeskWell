@@ -1,0 +1,372 @@
+name: Build & Release (Windows EXE + Android APK)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version number (e.g. 1.0.0) for manual test builds'
+        required: false
+        default: '0.0.0-manual'
+        type: string
+      publish_release:
+        description: 'Also publish a GitHub Release? (requires a tag like v1.0.0)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ──────────────────────────────────────────────────────────────
+  # 1. Windows EXE Build (NSIS Installer + Portable EXE)
+  # ──────────────────────────────────────────────────────────────
+  build-windows:
+    name: Build Windows (.exe)
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      signed: ${{ steps.build.outputs.signed }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version & tag
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $raw = "${{ inputs.version }}"
+            if ([string]::IsNullOrWhiteSpace($raw)) { $raw = "0.0.0-manual" }
+            $tag = if ($raw.StartsWith("v")) { $raw } else { "v$raw" }
+          } else {
+            $tag = "${{ github.ref_name }}"
+          }
+          $ver = $tag.TrimStart("v")
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Building DeskWell Windows $ver ($tag)"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Build web app (dist/)
+        run: npm run build
+
+      - name: Generate DeskWell icons
+        run: node build/generate-icons.mjs
+
+      - name: Install Electron & electron-builder (CI only)
+        run: npm install --no-save electron electron-builder
+
+      - name: Set app version for packaging
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          npm version $ver --no-git-tag-version --allow-same-version
+
+      - name: Build Windows Installer & Portable EXE
+        id: build
+        shell: pwsh
+        env:
+          WIN_CSC_LINK: ${{ secrets.CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:WIN_CSC_LINK) -and -not [string]::IsNullOrWhiteSpace($env:WIN_CSC_KEY_PASSWORD)) {
+            Write-Host "Windows code signing secret detected — building signed EXEs."
+            $env:CSC_LINK = $env:WIN_CSC_LINK
+            $env:CSC_KEY_PASSWORD = $env:WIN_CSC_KEY_PASSWORD
+            "signed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } else {
+            Write-Host "No CSC_LINK secret set — building unsigned EXEs."
+            $env:CSC_IDENTITY_AUTO_DISCOVERY = "false"
+            "signed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+          npx electron-builder --win --x64 --publish never
+
+      - name: Generate Windows SHA-256 checksums
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path "release-win" -Filter "*.exe" | Sort-Object Name
+          if ($files.Count -eq 0) {
+            throw "No .exe files found in release-win/"
+          }
+          $lines = @()
+          foreach ($f in $files) {
+            $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower()
+            $lines += "$hash  $($f.Name)"
+            Write-Host "$hash  $($f.Name)"
+          }
+          $lines | Out-File -FilePath "release-win\windows-checksums.txt" -Encoding utf8
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            release-win/*.exe
+            release-win/windows-checksums.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  # ──────────────────────────────────────────────────────────────
+  # 2. Android APK Build (Capacitor)
+  # ──────────────────────────────────────────────────────────────
+  build-android:
+    name: Build Android (.apk)
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      signed: ${{ steps.apk.outputs.signed }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version & versionCode
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            RAW="${{ inputs.version }}"
+            RAW="${RAW:-0.0.0-manual}"
+            case "$RAW" in
+              v*) TAG="$RAW" ;;
+              *) TAG="v$RAW" ;;
+            esac
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          VER="${TAG#v}"
+          BASE="${VER%%-*}"
+          if echo "$BASE" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            MAJ=$(echo "$BASE" | cut -d. -f1)
+            MIN=$(echo "$BASE" | cut -d. -f2)
+            PAT=$(echo "$BASE" | cut -d. -f3)
+            CODE=$((MAJ * 10000 + MIN * 100 + PAT))
+            if [ "$CODE" -lt 1 ]; then CODE=${{ github.run_number }}; fi
+          else
+            CODE=${{ github.run_number }}
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "version_code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "Building DeskWell Android $VER (versionCode $CODE, tag $TAG)"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Build web app (dist/)
+        run: npm run build
+
+      - name: Generate DeskWell icons
+        run: node build/generate-icons.mjs
+
+      - name: Install Capacitor (CI only)
+        run: npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Add Android platform & apply icons + version
+        run: |
+          npx cap add android
+          # Replace default adaptive XML icons with our generated DeskWell PNG icons
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          cp -r build/android/mipmap-* android/app/src/main/res/
+          # Update versionName and versionCode inside android/app/build.gradle
+          sed -i -E "s/versionCode[[:space:]]+[0-9]+/versionCode ${{ steps.meta.outputs.version_code }}/" android/app/build.gradle
+          sed -i -E "s/versionName[[:space:]]+\"[^\"]+\"/versionName \"${{ steps.meta.outputs.version }}\"/" android/app/build.gradle
+          npx cap sync android
+
+      - name: Build APK (Signed Release or Debug fallback)
+        id: apk
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p release-android
+          VER="${{ steps.meta.outputs.version }}"
+          OUT_APK="release-android/DeskWell-${VER}.apk"
+
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Android keystore secret detected — building signed Release APK."
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release-keystore.jks"
+            chmod +x android/gradlew
+            (
+              cd android && ./gradlew assembleRelease \
+                -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release-keystore.jks" \
+                -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+                -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+                -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+            )
+            rm -f "$RUNNER_TEMP/release-keystore.jks"
+            cp android/app/build/outputs/apk/release/app-release.apk "$OUT_APK"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No Android keystore secrets set — building installable debug-signed APK."
+            chmod +x android/gradlew
+            (cd android && ./gradlew assembleDebug)
+            cp android/app/build/outputs/apk/debug/app-debug.apk "$OUT_APK"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          ls -lh "$OUT_APK"
+
+      - name: Generate Android SHA-256 checksum
+        run: |
+          (cd release-android && sha256sum *.apk > android-checksums.txt)
+          cat release-android/android-checksums.txt
+
+      - name: Upload Android release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: |
+            release-android/*.apk
+            release-android/android-checksums.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  # ──────────────────────────────────────────────────────────────
+  # 3. Publish Unified GitHub Release (EXE + APK in ONE Release)
+  # ──────────────────────────────────────────────────────────────
+  create-release:
+    name: Publish Unified GitHub Release
+    runs-on: ubuntu-latest
+    needs: [build-windows, build-android]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+
+    steps:
+      - name: Download Windows & Android artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Combine SHA-256 checksums
+        run: |
+          cat release-assets/windows-checksums.txt release-assets/android-checksums.txt > release-assets/checksums-sha256.txt
+          echo "=== Release Files ==="
+          ls -lh release-assets/
+          echo "=== Combined Checksums ==="
+          cat release-assets/checksums-sha256.txt
+
+      - name: Prepare bilingual Release Notes (English + বাংলা)
+        env:
+          VER: ${{ needs.build-windows.outputs.version }}
+          TAG: ${{ needs.build-windows.outputs.tag }}
+          WIN_SIGNED: ${{ needs.build-windows.outputs.signed }}
+          ANDROID_SIGNED: ${{ needs.build-android.outputs.signed }}
+        run: |
+          if [ "$WIN_SIGNED" = "true" ]; then
+            WIN_SIGN_EN="Code-signed Windows executables"
+            WIN_SIGN_BN="কোড-সাইন করা উইন্ডোজ ফাইল"
+          else
+            WIN_SIGN_EN="Unsigned build — Windows SmartScreen may show a warning (**More info → Run anyway**)"
+            WIN_SIGN_BN="আনসাইনড বিল্ড — ইনস্টলের সময় Windows SmartScreen ওয়ার্নিং দিলে **More info → Run anyway** ক্লিক করুন"
+          fi
+
+          if [ "$ANDROID_SIGNED" = "true" ]; then
+            AND_SIGN_EN="Release-signed APK"
+            AND_SIGN_BN="রিলিজ-সাইন করা APK"
+          else
+            AND_SIGN_EN="Debug-signed installable APK (enable *Install unknown apps* when installing)"
+            AND_SIGN_BN="ডিবাগ-সাইন করা ইনস্টলযোগ্য APK (ইনস্টলের সময় *Install unknown apps* অনুমতি দিন)"
+          fi
+
+          cat <<EOF > RELEASE_NOTES.md
+          # DeskWell ${TAG} (ডেস্কওয়েল ${TAG})
+
+          Calm, local-first health & screen-time companion — **Windows (EXE)** and **Android (APK)** bundled together in one release.
+          কম্পিউটার ও ফোনে ব্যবহারের জন্য **Windows (EXE)** এবং **Android (APK)** — দুটি ভার্সনই একসাথে এই রিলিজে দেওয়া হলো।
+
+          ## Downloads / ডাউনলোড ফাইলসমূহ
+
+          | Platform | File | Notes |
+          | :--- | :--- | :--- |
+          | **Windows Installer** | \`DeskWell-Setup-${VER}.exe\` | Recommended. Installs DeskWell with Start Menu shortcut & optional **auto-start on PC boot** |
+          | **Windows Portable** | \`DeskWell-Portable-${VER}.exe\` | Run directly without installing |
+          | **Android** | \`DeskWell-${VER}.apk\` | Install directly on Android phones/tablets |
+          | **Checksums** | \`checksums-sha256.txt\` | SHA-256 verification hashes for all binaries |
+
+          ---
+
+          ## Windows Installation & Notes
+          - **Status**: ${WIN_SIGN_EN}
+          - Runs quietly in the **system tray** when closed so screen-time tracking continues uninterrupted.
+          - First launch automatically enables **Start automatically with PC** (toggle anytime by right-clicking the tray icon).
+          - Uses **OS-wide idle detection** via Electron \`powerMonitor\`, so activity in any app counts accurately.
+
+          ## Android Installation & Notes
+          - **Status**: ${AND_SIGN_EN}
+          - Download \`DeskWell-${VER}.apk\`, tap to open, and allow **Install unknown apps** if prompted.
+          - All data is stored privately on your device (no login, no cloud tracking).
+
+          ---
+
+          ## বাংলা নির্দেশিকা (Installation Guide)
+          - **উইন্ডোজ (Windows)**:
+            - **${WIN_SIGN_BN}**
+            - সাধারণ ব্যবহারের জন্য \`DeskWell-Setup-${VER}.exe\` ডাউনলোড করে ইনস্টল করুন।
+            - ইনস্টল না করে সরাসরি চালাতে চাইলে \`DeskWell-Portable-${VER}.exe\` ব্যবহার করুন।
+            - উইন্ডো বন্ধ (×) করলেও অ্যাপটি নিচে **System Tray**-তে চালু থেকে স্ক্রিন-টাইম কাউন্ট করতে থাকবে। Tray আইকনে রাইট-ক্লিক করে **Start automatically with PC** অন/অফ করতে পারবেন।
+          - **অ্যান্ড্রয়েড (Android)**:
+            - **${AND_SIGN_BN}**
+            - ফোনে \`DeskWell-${VER}.apk\` ডাউনলোড করে ওপেন করুন এবং অনুমতি চাইলে **Allow / Install** চাপুন।
+          - **নিরাপত্তা যাচাই (SHA-256)**:
+            - ফাইল আসল কি না যাচাই করতে \`checksums-sha256.txt\` ফাইলের সাথে মিলিয়ে নিতে পারেন।
+          EOF
+
+      - name: Check prerelease flag
+        id: pre
+        run: |
+          TAG="${{ needs.build-windows.outputs.tag }}"
+          if echo "$TAG" | grep -q '-'; then
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build-windows.outputs.tag }}
+          name: DeskWell ${{ needs.build-windows.outputs.tag }} (Windows EXE + Android APK)
+          body_path: RELEASE_NOTES.md
+          draft: false
+          prerelease: ${{ steps.pre.outputs.is_prerelease == 'true' }}
+          generate_release_notes: true
+          files: |
+            release-assets/*.exe
+            release-assets/*.apk
+            release-assets/checksums-sha256.txt

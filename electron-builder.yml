@@ -1,0 +1,45 @@
+appId: com.deskwell.app
+productName: DeskWell
+copyright: Copyright © 2026 DeskWell
+
+extraMetadata:
+  main: electron/main.cjs
+  description: Calm desktop health and screen-time companion
+  author: DeskWell
+
+directories:
+  output: release-win
+  buildResources: build
+
+files:
+  - dist/**/*
+  - electron/**/*
+  - build/icon.png
+  - build/icon.ico
+  - package.json
+
+asar: true
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  artifactName: DeskWell-Setup-${version}.${ext}
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: DeskWell
+  runAfterFinish: true
+
+portable:
+  artifactName: DeskWell-Portable-${version}.${ext}
+
+publish: null

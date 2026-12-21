@@ -1,0 +1,898 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  ActiveBreak,
+  AppSettings,
+  DailyMood,
+  DeskWellData,
+  QueuedReminderGroup,
+  Reminder,
+  ReminderAction,
+  ReminderEvent,
+  Session,
+  SessionType,
+  ToastMessage,
+} from '../types';
+import { generateDemoData } from '../utils/demoData';
+import { calculateHealthScore } from '../utils/health';
+import { TRANSLATIONS } from '../utils/i18n';
+import { playActionTick, playReminderSound } from '../utils/sound';
+import {
+  createDefaultReminders,
+  createDefaultSettings,
+  createEmptyDailyStats,
+  createInitialData,
+  exportDataAsCSV,
+  exportDataAsJSON,
+  localStorageAdapter,
+  parseImportedJSON,
+  triggerDownload,
+} from '../utils/storage';
+import {
+  getLocalDateKey,
+  getTomorrowStartTs,
+  isWithinWorkingHours,
+  splitRangeByMidnight,
+} from '../utils/time';
+import { useIdleDetector } from './useIdleDetector';
+import { useNotifications } from './useNotifications';
+import { useTabLock } from './useTabLock';
+
+// If delta between ticks exceeds this threshold, treat as laptop sleep / closed app
+const SLEEP_GAP_MS = 90_000;
+// Merge reminders due within this window so two popups never fire simultaneously
+const MERGE_WINDOW_MS = 120_000;
+// Keep rolling raw sessions for 45 days to stay well inside localStorage quotas
+const MAX_SESSION_DAYS = 45;
+
+function makeId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/**
+ * Appends a [startTs, endTs] interval to sessions, splitting cleanly across midnight
+ * and merging contiguous intervals of the same type on the same day.
+ */
+function appendSessionInterval(
+  sessions: Session[],
+  startTs: number,
+  endTs: number,
+  type: SessionType
+): Session[] {
+  const segments = splitRangeByMidnight(startTs, endTs);
+  if (segments.length === 0) return sessions;
+
+  const next = [...sessions];
+  for (const seg of segments) {
+    const last = next[next.length - 1];
+    if (
+      last &&
+      last.date === seg.date &&
+      last.type === type &&
+      seg.startTs - last.endTs <= 5_000
+    ) {
+      next[next.length - 1] = {
+        ...last,
+        endTs: seg.endTs,
+      };
+    } else {
+      next.push({
+        id: makeId('sess'),
+        date: seg.date,
+        startTs: seg.startTs,
+        endTs: seg.endTs,
+        type,
+      });
+    }
+  }
+
+  return next;
+}
+
+function pruneOldSessions(sessions: Session[], now: number): Session[] {
+  const cutoff = now - MAX_SESSION_DAYS * 86_400_000;
+  return sessions.filter((s) => s.endTs >= cutoff);
+}
+
+export function useDeskWell() {
+  const [data, setData] = useState<DeskWellData>(() => localStorageAdapter.load());
+  const [nowTs, setNowTs] = useState<number>(() => Date.now());
+  const [reminderQueue, setReminderQueue] = useState<QueuedReminderGroup[]>([]);
+  const [activeBreak, setActiveBreak] = useState<ActiveBreak | null>(null);
+  const [waterPulseTick, setWaterPulseTick] = useState(0);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const { isLeader, takeLeadership } = useTabLock();
+  const { isIdle, usingNativeApi } = useIdleDetector(data.settings.idleThresholdMinutes);
+  const notifications = useNotifications();
+
+  const lastIdleStartRef = useRef<number | null>(null);
+  const activeBreakRef = useRef<ActiveBreak | null>(null);
+  const isIdleRef = useRef<boolean>(false);
+  const isLeaderRef = useRef<boolean>(true);
+  const queueRef = useRef<QueuedReminderGroup[]>([]);
+
+  activeBreakRef.current = activeBreak;
+  isIdleRef.current = isIdle;
+  isLeaderRef.current = isLeader;
+  queueRef.current = reminderQueue;
+
+  const pushToast = useCallback(
+    (
+      text: string,
+      tone: ToastMessage['tone'] = 'teal',
+      undo?: { label: string; onUndo: () => void }
+    ) => {
+      const id = makeId('toast');
+      setToasts((prev) => [
+        ...prev.slice(-2),
+        { id, text, tone, undoLabel: undo?.label, onUndo: undo?.onUndo },
+      ]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, undo ? 4500 : 3200);
+    },
+    []
+  );
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  // Persist to storage (debounced gently)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      localStorageAdapter.save(data);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [data]);
+
+  // Apply theme & language attribute on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-lang', data.settings.language);
+    root.setAttribute('lang', data.settings.language);
+
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const applyTheme = () => {
+      const shouldDark =
+        data.settings.theme === 'dark' ||
+        (data.settings.theme === 'system' && media.matches);
+      root.classList.toggle('dark', shouldDark);
+    };
+
+    applyTheme();
+    media.addEventListener('change', applyTheme);
+    return () => media.removeEventListener('change', applyTheme);
+  }, [data.settings.theme, data.settings.language]);
+
+  // Helper to update today's health score whenever stats or events change
+  const recomputeDayScore = useCallback(
+    (state: DeskWellData, dateKey: string): DeskWellData => {
+      const stats = state.dailyStats[dateKey] ?? createEmptyDailyStats(dateKey);
+      const dayEvents = state.events.filter((e) => e.date === dateKey);
+      const score = calculateHealthScore(stats, dayEvents, state.settings);
+      return {
+        ...state,
+        dailyStats: {
+          ...state.dailyStats,
+          [dateKey]: { ...stats, score },
+        },
+      };
+    },
+    []
+  );
+
+  // Core timestamp-based heartbeat engine (works reliably in background tabs & after sleep)
+  useEffect(() => {
+    const tick = () => {
+      const now = Date.now();
+      setNowTs(now);
+
+      // Only the leader tab advances session time and fires reminders
+      if (!isLeaderRef.current) return;
+
+      // Track continuous idle duration for smart auto-reset
+      if (isIdleRef.current) {
+        if (lastIdleStartRef.current === null) {
+          lastIdleStartRef.current = now;
+        }
+      } else {
+        lastIdleStartRef.current = null;
+      }
+
+      setData((prev) => {
+        let next = prev;
+        const deltaMs = now - prev.lastTickTs;
+
+        // Clock moved backwards (system clock change): realign safely without negative time
+        if (deltaMs < 0) {
+          return {
+            ...prev,
+            lastTickTs: now,
+            reminders: prev.reminders.map((r) => ({
+              ...r,
+              lastFiredAt: Math.min(r.lastFiredAt, now),
+              snoozedUntil: r.snoozedUntil && r.snoozedUntil > now + 86_400_000 ? null : r.snoozedUntil,
+            })),
+          };
+        }
+
+        // Expire Do Not Disturb if time passed
+        if (
+          next.settings.dnd.enabled &&
+          next.settings.dnd.untilTs &&
+          next.settings.dnd.untilTs <= now
+        ) {
+          next = {
+            ...next,
+            settings: {
+              ...next.settings,
+              dnd: { enabled: false, untilTs: null },
+            },
+          };
+        }
+
+        const todayKey = getLocalDateKey(now);
+        if (!next.dailyStats[todayKey]) {
+          next = {
+            ...next,
+            dailyStats: {
+              ...next.dailyStats,
+              [todayKey]: createEmptyDailyStats(todayKey),
+            },
+          };
+        }
+
+        // Sleep / wake gap: don't credit laptop-closed hours as active time;
+        // reset reminder timers whose interval elapsed while away
+        if (deltaMs > SLEEP_GAP_MS) {
+          const resetReminders = next.reminders.map((r) => {
+            if (deltaMs >= r.intervalMinutes * 60_000) {
+              return { ...r, lastFiredAt: now, snoozedUntil: null };
+            }
+            return r;
+          });
+          return {
+            ...next,
+            reminders: resetReminders,
+            lastTickTs: now,
+          };
+        }
+
+        // Advance active/idle/break elapsed time from real timestamps
+        if (!next.settings.isPaused && deltaMs >= 500) {
+          const sessionType: SessionType = activeBreakRef.current
+            ? 'break'
+            : isIdleRef.current
+              ? 'idle'
+              : 'active';
+
+          const segments = splitRangeByMidnight(prev.lastTickTs, now);
+          const updatedStats = { ...next.dailyStats };
+          for (const seg of segments) {
+            const sec = (seg.endTs - seg.startTs) / 1000;
+            const cur = updatedStats[seg.date] ?? createEmptyDailyStats(seg.date);
+            updatedStats[seg.date] = {
+              ...cur,
+              activeSeconds: cur.activeSeconds + (sessionType === 'active' ? sec : 0),
+              idleSeconds: cur.idleSeconds + (sessionType === 'idle' ? sec : 0),
+              breakSeconds: cur.breakSeconds + (sessionType === 'break' ? sec : 0),
+            };
+          }
+
+          const updatedSessions = pruneOldSessions(
+            appendSessionInterval(next.sessions, prev.lastTickTs, now, sessionType),
+            now
+          );
+
+          next = {
+            ...next,
+            sessions: updatedSessions,
+            dailyStats: updatedStats,
+            lastTickTs: now,
+          };
+        } else if (next.settings.isPaused) {
+          next = { ...next, lastTickTs: now };
+        }
+
+        // Smart rule: if user was idle longer than a reminder interval, auto-reset that timer
+        if (isIdleRef.current && lastIdleStartRef.current !== null) {
+          const idleDurationMs = now - lastIdleStartRef.current;
+          let changed = false;
+          const resetRems = next.reminders.map((r) => {
+            if (idleDurationMs >= r.intervalMinutes * 60_000 && r.lastFiredAt < now - 30_000) {
+              changed = true;
+              return { ...r, lastFiredAt: now, snoozedUntil: null };
+            }
+            return r;
+          });
+          if (changed) {
+            next = { ...next, reminders: resetRems };
+          }
+        }
+
+        // Evaluate due reminders only when active, unpaused, onboarded, not in DND, not on break
+        const inWorkingHours =
+          !next.settings.workingHours.enabled ||
+          isWithinWorkingHours(
+            now,
+            next.settings.workingHours.start,
+            next.settings.workingHours.end
+          );
+        const canFire =
+          next.settings.onboardingCompleted &&
+          !next.settings.isPaused &&
+          !next.settings.dnd.enabled &&
+          !isIdleRef.current &&
+          !activeBreakRef.current &&
+          inWorkingHours;
+
+        if (canFire && queueRef.current.length === 0) {
+          const dueCandidates = next.reminders.filter((r) => {
+            if (!r.enabled) return false;
+            const dueTs = r.snoozedUntil ?? r.lastFiredAt + r.intervalMinutes * 60_000;
+            return now >= dueTs;
+          });
+
+          if (dueCandidates.length > 0) {
+            // Merge any other enabled reminders coming due very shortly so popups don't pile up
+            const dueIds = new Set(dueCandidates.map((r) => r.id));
+            const merged = next.reminders.filter((r) => {
+              if (!r.enabled) return false;
+              if (dueIds.has(r.id)) return true;
+              const dueTs = r.snoozedUntil ?? r.lastFiredAt + r.intervalMinutes * 60_000;
+              return dueTs - now <= MERGE_WINDOW_MS;
+            });
+
+            // Push into queue (defer side effects outside setData via setTimeout)
+            window.setTimeout(() => {
+              const group: QueuedReminderGroup = {
+                reminders: merged,
+                triggeredAt: now,
+              };
+              setReminderQueue((q) => (q.length === 0 ? [group] : q));
+
+              const primary = merged[0];
+              const soundPreset = primary.sound !== 'none' ? primary.sound : next.settings.sound;
+              playReminderSound(
+                soundPreset,
+                next.settings.soundVolume,
+                next.settings.soundMuted
+              );
+
+              const lang = next.settings.language;
+              const title =
+                merged.length > 1
+                  ? TRANSLATIONS[lang].reminderModal.mergedTitle
+                  : lang === 'bn' && primary.nameBn
+                    ? primary.nameBn
+                    : primary.name;
+              const body = merged
+                .map((r) => `${r.emoji} ${lang === 'bn' && r.nameBn ? r.nameBn : r.name}`)
+                .join(' · ');
+
+              notifications.sendNotification(title, body);
+            }, 0);
+
+            // Immediately push lastFiredAt forward so it cannot re-fire every second while modal is open
+            next = {
+              ...next,
+              reminders: next.reminders.map((r) =>
+                merged.some((m) => m.id === r.id)
+                  ? { ...r, lastFiredAt: now, snoozedUntil: null }
+                  : r
+              ),
+            };
+          }
+        }
+
+        return next;
+      });
+    };
+
+    const id = window.setInterval(tick, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        tick();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [notifications]);
+
+  // Auto-finish break when its countdown ends
+  useEffect(() => {
+    if (!activeBreak) return;
+    if (nowTs >= activeBreak.endsAt) {
+      const finished = activeBreak;
+      setActiveBreak(null);
+      playActionTick(data.settings.soundVolume, data.settings.soundMuted);
+      pushToast(TRANSLATIONS[data.settings.language].reminderModal.breakComplete, 'blue');
+
+      // Log associated break reminders as done
+      if (finished.reminderIds.length > 0) {
+        setData((prev) => {
+          const now = Date.now();
+          const dateKey = getLocalDateKey(now);
+          const curStats = prev.dailyStats[dateKey] ?? createEmptyDailyStats(dateKey);
+          let nextStats = { ...curStats };
+          const newEvents: ReminderEvent[] = [];
+
+          for (const remId of finished.reminderIds) {
+            const rem = prev.reminders.find((r) => r.id === remId);
+            if (!rem) continue;
+            newEvents.push({
+              id: makeId('ev'),
+              reminderId: rem.id,
+              reminderType: rem.type,
+              timestamp: now,
+              action: 'done',
+              date: dateKey,
+            });
+            if (rem.type === 'stand') nextStats.standCount += 1;
+            if (rem.type === 'water') nextStats.waterCount += 1;
+            if (rem.type === 'eye') nextStats.eyeBreakCount += 1;
+            if (rem.type === 'stretch') nextStats.stretchCount += 1;
+          }
+
+          return recomputeDayScore(
+            {
+              ...prev,
+              reminders: prev.reminders.map((r) =>
+                finished.reminderIds.includes(r.id)
+                  ? { ...r, lastFiredAt: now, snoozedUntil: null }
+                  : r
+              ),
+              events: [...prev.events, ...newEvents],
+              dailyStats: {
+                ...prev.dailyStats,
+                [dateKey]: nextStats,
+              },
+            },
+            dateKey
+          );
+        });
+      }
+    }
+  }, [activeBreak, nowTs, data.settings.soundVolume, data.settings.soundMuted, data.settings.language, pushToast, recomputeDayScore]);
+
+  // Actions
+  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setData((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        ...patch,
+        workingHours: patch.workingHours
+          ? { ...prev.settings.workingHours, ...patch.workingHours }
+          : prev.settings.workingHours,
+        dailyGoals: patch.dailyGoals
+          ? { ...prev.settings.dailyGoals, ...patch.dailyGoals }
+          : prev.settings.dailyGoals,
+        dnd: patch.dnd ? { ...prev.settings.dnd, ...patch.dnd } : prev.settings.dnd,
+      },
+    }));
+  }, []);
+
+  const togglePause = useCallback(() => {
+    setData((prev) => {
+      const nextPaused = !prev.settings.isPaused;
+      const now = Date.now();
+      const lang = prev.settings.language;
+      window.setTimeout(() => {
+        pushToast(
+          nextPaused
+            ? TRANSLATIONS[lang].dashboard.trackingPausedToast
+            : TRANSLATIONS[lang].dashboard.trackingResumedToast,
+          'neutral'
+        );
+      }, 0);
+      return {
+        ...prev,
+        lastTickTs: now,
+        settings: {
+          ...prev.settings,
+          isPaused: nextPaused,
+        },
+        // Shift reminder baselines slightly when resuming so paused duration doesn't immediately trigger all
+        reminders: nextPaused
+          ? prev.reminders
+          : prev.reminders.map((r) => ({
+              ...r,
+              lastFiredAt: now,
+              snoozedUntil: null,
+            })),
+      };
+    });
+  }, [pushToast]);
+
+  const setDndDuration = useCallback((mode: '30m' | '1h' | 'tomorrow' | 'off') => {
+    const now = Date.now();
+    if (mode === 'off') {
+      updateSettings({ dnd: { enabled: false, untilTs: null } });
+      return;
+    }
+    const untilTs =
+      mode === '30m'
+        ? now + 30 * 60_000
+        : mode === '1h'
+          ? now + 60 * 60_000
+          : getTomorrowStartTs(now);
+    updateSettings({ dnd: { enabled: true, untilTs } });
+  }, [updateSettings]);
+
+  const logReminderAction = useCallback(
+    (reminderList: Reminder[], action: ReminderAction, snoozeMinutes?: number) => {
+      const now = Date.now();
+      const dateKey = getLocalDateKey(now);
+
+      setData((prev) => {
+        const curStats = prev.dailyStats[dateKey] ?? createEmptyDailyStats(dateKey);
+        const nextStats = { ...curStats };
+        const newEvents: ReminderEvent[] = [];
+        const ids = new Set(reminderList.map((r) => r.id));
+
+        for (const r of reminderList) {
+          newEvents.push({
+            id: makeId('ev'),
+            reminderId: r.id,
+            reminderType: r.type,
+            timestamp: now,
+            action,
+            date: dateKey,
+          });
+          if (action === 'done') {
+            if (r.type === 'water') nextStats.waterCount += 1;
+            if (r.type === 'stand') nextStats.standCount += 1;
+            if (r.type === 'eye') nextStats.eyeBreakCount += 1;
+            if (r.type === 'stretch') nextStats.stretchCount += 1;
+          }
+        }
+
+        const nextReminders = prev.reminders.map((r) => {
+          if (!ids.has(r.id)) return r;
+          if (action === 'snoozed') {
+            const mins = snoozeMinutes ?? r.snoozeMinutes;
+            return { ...r, snoozedUntil: now + mins * 60_000 };
+          }
+          return { ...r, lastFiredAt: now, snoozedUntil: null };
+        });
+
+        return recomputeDayScore(
+          {
+            ...prev,
+            reminders: nextReminders,
+            events: [...prev.events, ...newEvents],
+            dailyStats: {
+              ...prev.dailyStats,
+              [dateKey]: nextStats,
+            },
+          },
+          dateKey
+        );
+      });
+
+      if (action === 'done') {
+        playActionTick(data.settings.soundVolume, data.settings.soundMuted);
+        if (reminderList.some((r) => r.type === 'water')) {
+          setWaterPulseTick((n) => n + 1);
+        }
+      }
+
+      setReminderQueue((prev) => prev.slice(1));
+    },
+    [recomputeDayScore, data.settings.soundVolume, data.settings.soundMuted]
+  );
+
+  const decrementWater = useCallback(() => {
+    const dateKey = getLocalDateKey();
+    setData((prev) => {
+      const cur = prev.dailyStats[dateKey] ?? createEmptyDailyStats(dateKey);
+      if (cur.waterCount <= 0) return prev;
+      return recomputeDayScore(
+        {
+          ...prev,
+          dailyStats: {
+            ...prev.dailyStats,
+            [dateKey]: { ...cur, waterCount: cur.waterCount - 1 },
+          },
+        },
+        dateKey
+      );
+    });
+  }, [recomputeDayScore]);
+
+  const decrementStand = useCallback(() => {
+    const dateKey = getLocalDateKey();
+    setData((prev) => {
+      const cur = prev.dailyStats[dateKey] ?? createEmptyDailyStats(dateKey);
+      if (cur.standCount <= 0) return prev;
+      return recomputeDayScore(
+        {
+          ...prev,
+          dailyStats: {
+            ...prev.dailyStats,
+            [dateKey]: { ...cur, standCount: cur.standCount - 1 },
+          },
+        },
+        dateKey
+      );
+    });
+  }, [recomputeDayScore]);
+
+  const setTodayMood = useCallback((mood: DailyMood) => {
+    const dateKey = getLocalDateKey();
+    setData((prev) => {
+      const cur = prev.dailyStats[dateKey] ?? createEmptyDailyStats(dateKey);
+      return {
+        ...prev,
+        dailyStats: {
+          ...prev.dailyStats,
+          [dateKey]: { ...cur, mood },
+        },
+      };
+    });
+  }, []);
+
+  const quickLogWater = useCallback(() => {
+    const waterRem = data.reminders.find((r) => r.type === 'water');
+    if (waterRem) {
+      logReminderAction([waterRem], 'done');
+    } else {
+      const now = Date.now();
+      const dateKey = getLocalDateKey(now);
+      setData((prev) => {
+        const cur = prev.dailyStats[dateKey] ?? createEmptyDailyStats(dateKey);
+        return recomputeDayScore(
+          {
+            ...prev,
+            dailyStats: {
+              ...prev.dailyStats,
+              [dateKey]: { ...cur, waterCount: cur.waterCount + 1 },
+            },
+          },
+          dateKey
+        );
+      });
+      setWaterPulseTick((n) => n + 1);
+    }
+    const lang = data.settings.language;
+    pushToast(TRANSLATIONS[lang].dashboard.waterLoggedToast, 'blue', {
+      label: TRANSLATIONS[lang].dashboard.undo,
+      onUndo: () => {
+        decrementWater();
+        pushToast(TRANSLATIONS[lang].dashboard.undoneToast, 'neutral');
+      },
+    });
+  }, [data.reminders, data.settings.language, logReminderAction, pushToast, recomputeDayScore, decrementWater]);
+
+  const quickLogStand = useCallback(() => {
+    const standRem = data.reminders.find((r) => r.type === 'stand');
+    if (standRem) {
+      logReminderAction([standRem], 'done');
+    }
+    const lang = data.settings.language;
+    pushToast(TRANSLATIONS[lang].dashboard.standLoggedToast, 'teal', {
+      label: TRANSLATIONS[lang].dashboard.undo,
+      onUndo: () => {
+        decrementStand();
+        pushToast(TRANSLATIONS[lang].dashboard.undoneToast, 'neutral');
+      },
+    });
+  }, [data.reminders, data.settings.language, logReminderAction, pushToast, decrementStand]);
+
+  const startBreak = useCallback(
+    (reminderList: Reminder[] = [], customDurationSec?: number) => {
+      const now = Date.now();
+      const lang = data.settings.language;
+      const t = TRANSLATIONS[lang].reminderModal;
+      const isEye = reminderList.some((r) => r.type === 'eye');
+      const isStretch = reminderList.some((r) => r.type === 'stretch');
+      const durationSeconds =
+        customDurationSec ??
+        Math.max(
+          20,
+          ...reminderList.map((r) => r.breakDurationSeconds || 120),
+          reminderList.length === 0 ? 120 : 20
+        );
+
+      setReminderQueue((prev) => prev.slice(reminderList.length > 0 ? 1 : 0));
+      setActiveBreak({
+        reminderIds: reminderList.map((r) => r.id),
+        title: t.breakTitle,
+        message: isStretch
+          ? t.breakMessageStretch
+          : isEye
+            ? t.breakMessageEye
+            : t.breakMessageDefault,
+        durationSeconds,
+        startedAt: now,
+        endsAt: now + durationSeconds * 1000,
+        isStretch,
+        isEyeRest: isEye,
+      });
+    },
+    [data.settings.language]
+  );
+
+  const finishBreakEarly = useCallback(() => {
+    if (!activeBreak) return;
+    const remIds = activeBreak.reminderIds;
+    setActiveBreak(null);
+    if (remIds.length > 0) {
+      const matched = data.reminders.filter((r) => remIds.includes(r.id));
+      if (matched.length > 0) {
+        logReminderAction(matched, 'done');
+      }
+    }
+    pushToast(TRANSLATIONS[data.settings.language].reminderModal.breakComplete, 'blue');
+  }, [activeBreak, data.reminders, data.settings.language, logReminderAction, pushToast]);
+
+  const triggerReminderNow = useCallback(
+    (reminder: Reminder) => {
+      setReminderQueue([{ reminders: [reminder], triggeredAt: Date.now() }]);
+      const soundPreset = reminder.sound !== 'none' ? reminder.sound : data.settings.sound;
+      playReminderSound(soundPreset, data.settings.soundVolume, data.settings.soundMuted);
+    },
+    [data.settings.sound, data.settings.soundVolume, data.settings.soundMuted]
+  );
+
+  const updateReminder = useCallback((id: string, patch: Partial<Reminder>) => {
+    setData((prev) => ({
+      ...prev,
+      reminders: prev.reminders.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    }));
+  }, []);
+
+  const addCustomReminder = useCallback(
+    (input: {
+      name: string;
+      emoji: string;
+      intervalMinutes: number;
+      snoozeMinutes: number;
+      dailyGoal: number;
+      breakDurationSeconds: number;
+    }) => {
+      const now = Date.now();
+      const newRem: Reminder = {
+        id: makeId('rem-custom'),
+        type: 'custom',
+        enabled: true,
+        intervalMinutes: Math.max(5, input.intervalMinutes),
+        snoozeMinutes: Math.max(1, input.snoozeMinutes),
+        breakDurationSeconds: Math.max(10, input.breakDurationSeconds),
+        dailyGoal: Math.max(1, input.dailyGoal),
+        lastFiredAt: now,
+        snoozedUntil: null,
+        sound: data.settings.sound,
+        custom: true,
+        emoji: input.emoji || '🌿',
+        name: input.name.trim(),
+      };
+      setData((prev) => ({
+        ...prev,
+        reminders: [...prev.reminders, newRem],
+      }));
+    },
+    [data.settings.sound]
+  );
+
+  const deleteReminder = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      reminders: prev.reminders.filter((r) => r.id !== id),
+    }));
+  }, []);
+
+  const loadDemoData = useCallback(() => {
+    setData((prev) => generateDemoData(prev.settings, prev.reminders));
+    pushToast(TRANSLATIONS[data.settings.language].settings.demoLoadedToast, 'teal');
+  }, [data.settings.language, pushToast]);
+
+  const resetDefaults = useCallback(() => {
+    const now = Date.now();
+    setData((prev) => {
+      const defaults = createDefaultSettings();
+      return {
+        ...prev,
+        settings: {
+          ...defaults,
+          language: prev.settings.language,
+          onboardingCompleted: true,
+        },
+        reminders: createDefaultReminders(now),
+      };
+    });
+    pushToast(TRANSLATIONS[data.settings.language].settings.resetDefaultsBtn, 'neutral');
+  }, [data.settings.language, pushToast]);
+
+  const clearAllData = useCallback(() => {
+    localStorageAdapter.clear();
+    const fresh = createInitialData();
+    fresh.settings.language = data.settings.language;
+    fresh.settings.onboardingCompleted = true;
+    setData(fresh);
+    setReminderQueue([]);
+    setActiveBreak(null);
+    pushToast(TRANSLATIONS[data.settings.language].history.clearedToast, 'neutral');
+  }, [data.settings.language, pushToast]);
+
+  const exportJSON = useCallback(() => {
+    const json = exportDataAsJSON(data);
+    triggerDownload(`deskwell-backup-${getLocalDateKey()}.json`, json, 'application/json');
+  }, [data]);
+
+  const exportCSV = useCallback(() => {
+    const csv = exportDataAsCSV(data);
+    triggerDownload(`deskwell-history-${getLocalDateKey()}.csv`, csv, 'text/csv;charset=utf-8');
+  }, [data]);
+
+  const importJSON = useCallback(
+    (jsonText: string) => {
+      try {
+        const imported = parseImportedJSON(jsonText);
+        setData(imported);
+        pushToast(TRANSLATIONS[data.settings.language].history.importSuccess, 'teal');
+        return true;
+      } catch {
+        pushToast(TRANSLATIONS[data.settings.language].history.importError, 'amber');
+        return false;
+      }
+    },
+    [data.settings.language, pushToast]
+  );
+
+  const todayKey = getLocalDateKey(nowTs);
+  const todayStats = useMemo(
+    () => data.dailyStats[todayKey] ?? createEmptyDailyStats(todayKey),
+    [data.dailyStats, todayKey]
+  );
+
+  const inWorkingHoursNow = useMemo(
+    () =>
+      !data.settings.workingHours.enabled ||
+      isWithinWorkingHours(nowTs, data.settings.workingHours.start, data.settings.workingHours.end),
+    [data.settings.workingHours, nowTs]
+  );
+
+  return {
+    data,
+    todayKey,
+    todayStats,
+    nowTs,
+    isIdle,
+    usingNativeApi,
+    isLeader,
+    takeLeadership,
+    inWorkingHoursNow,
+    reminderQueue,
+    activeBreak,
+    waterPulseTick,
+    toasts,
+    dismissToast,
+    notifications,
+    updateSettings,
+    togglePause,
+    setDndDuration,
+    logReminderAction,
+    quickLogWater,
+    decrementWater,
+    quickLogStand,
+    setTodayMood,
+    startBreak,
+    finishBreakEarly,
+    triggerReminderNow,
+    updateReminder,
+    addCustomReminder,
+    deleteReminder,
+    loadDemoData,
+    resetDefaults,
+    clearAllData,
+    exportJSON,
+    exportCSV,
+    importJSON,
+  };
+}

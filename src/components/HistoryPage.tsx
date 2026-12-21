@@ -1,0 +1,543 @@
+import { useMemo, useRef, useState } from 'react';
+import {
+  Award,
+  Download,
+  Flame,
+  Footprints,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import type { AppSettings, DailyStats, Session } from '../types';
+import {
+  calculateStreak,
+  computeWeeklyInsights,
+  evaluateBadges,
+} from '../utils/health';
+import { interpolate, TRANSLATIONS } from '../utils/i18n';
+import { formatDigits, formatFriendlyDate, getLastNDates } from '../utils/time';
+import { ConfirmDialog } from './ConfirmDialog';
+
+interface HistoryPageProps {
+  settings: AppSettings;
+  dailyStats: Record<string, DailyStats>;
+  sessions: Session[];
+  onExportCsv: () => void;
+  onExportJson: () => void;
+  onImportJson: (jsonText: string) => boolean;
+  onClearAll: () => void;
+  onLoadDemo: () => void;
+}
+
+export function HistoryPage({
+  settings,
+  dailyStats,
+  sessions,
+  onExportCsv,
+  onExportJson,
+  onImportJson,
+  onClearAll,
+  onLoadDemo,
+}: HistoryPageProps) {
+  const lang = settings.language;
+  const bn = settings.useBengaliNumerals;
+  const t = TRANSLATIONS[lang].history;
+
+  const [range, setRange] = useState<'week' | 'month'>('week');
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const isDark =
+    settings.theme === 'dark' ||
+    (settings.theme === 'system' &&
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+  const tooltipStyle = useMemo(
+    () => ({
+      borderRadius: '10px',
+      border: isDark ? '1px solid #334155' : '1px solid #CBD5E1',
+      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+      color: isDark ? '#F1F5F9' : '#0F172A',
+      fontSize: '12px',
+    }),
+    [isDark]
+  );
+
+  const daysCount = range === 'week' ? 7 : 30;
+  const dateKeys = useMemo(() => getLastNDates(daysCount), [daysCount]);
+
+  const chartData = useMemo(
+    () =>
+      dateKeys.map((d) => {
+        const s = dailyStats[d];
+        return {
+          date: d,
+          label: formatFriendlyDate(
+            d,
+            lang,
+            bn,
+            range === 'week' ? { weekday: 'short' } : { month: 'short', day: 'numeric' }
+          ),
+          activeHours: s ? Number((s.activeSeconds / 3600).toFixed(2)) : 0,
+          idleHours: s ? Number((s.idleSeconds / 3600).toFixed(2)) : 0,
+          water: s ? s.waterCount : 0,
+          stands: s ? s.standCount : 0,
+        };
+      }),
+    [dateKeys, dailyStats, lang, bn, range]
+  );
+
+  const hasAnyData = useMemo(
+    () =>
+      chartData.some((d) => d.activeHours > 0 || d.water > 0 || d.stands > 0),
+    [chartData]
+  );
+
+  const waterStreak = useMemo(
+    () => calculateStreak(dailyStats, (s) => s.waterCount >= settings.dailyGoals.water),
+    [dailyStats, settings.dailyGoals.water]
+  );
+  const standStreak = useMemo(
+    () => calculateStreak(dailyStats, (s) => s.standCount >= settings.dailyGoals.stand),
+    [dailyStats, settings.dailyGoals.stand]
+  );
+
+  const badges = useMemo(
+    () => evaluateBadges(dailyStats, sessions, settings),
+    [dailyStats, sessions, settings]
+  );
+
+  const insights = useMemo(() => computeWeeklyInsights(dailyStats), [dailyStats]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onImportJson(reader.result);
+      }
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+    reader.readAsText(file);
+  };
+
+  const insightSentence = !insights.hasComparison || insights.activeChangePercent === null
+    ? t.insightNoCompare
+    : insights.activeChangePercent < 0
+      ? interpolate(t.insightLessSat, {
+          pct: formatDigits(Math.abs(insights.activeChangePercent), lang, bn),
+          thisH: formatDigits(insights.thisWeekActiveHours, lang, bn),
+          lastH: formatDigits(insights.lastWeekActiveHours, lang, bn),
+        })
+      : insights.activeChangePercent > 0
+        ? interpolate(t.insightMoreSat, {
+            pct: formatDigits(insights.activeChangePercent, lang, bn),
+            thisH: formatDigits(insights.thisWeekActiveHours, lang, bn),
+            lastH: formatDigits(insights.lastWeekActiveHours, lang, bn),
+          })
+        : interpolate(t.insightSameSat, {
+            thisH: formatDigits(insights.thisWeekActiveHours, lang, bn),
+          });
+
+  const badgeText = (id: string) => {
+    const map = t.badges as Record<string, { title: string; desc: string }>;
+    return map[id] ?? { title: id, desc: '' };
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header + Range Segmented Toggle */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+            {t.title}
+          </h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t.subtitle}</p>
+        </div>
+
+        <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <button
+            type="button"
+            onClick={() => setRange('week')}
+            className={`whitespace-nowrap rounded-lg px-4 py-1.5 text-xs font-medium transition-colors ${
+              range === 'week'
+                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+            }`}
+          >
+            {t.weekly}
+          </button>
+          <button
+            type="button"
+            onClick={() => setRange('month')}
+            className={`whitespace-nowrap rounded-lg px-4 py-1.5 text-xs font-medium transition-colors ${
+              range === 'month'
+                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+            }`}
+          >
+            {t.monthly}
+          </button>
+        </div>
+      </div>
+
+      {/* Weekly Summary Insight + Streaks */}
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card lg:col-span-6">
+          <h2 className="text-sm font-semibold text-teal-700 dark:text-teal-400">
+            {t.insightsTitle}
+          </h2>
+          <p className="mt-2.5 text-lg font-medium leading-snug text-slate-900 dark:text-slate-50">
+            {insightSentence}
+          </p>
+          <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
+            {interpolate(t.insightAvgSummary, {
+              water: formatDigits(insights.thisWeekAvgWater, lang, bn),
+              stand: formatDigits(insights.thisWeekAvgStands, lang, bn),
+              score: formatDigits(insights.thisWeekAvgScore, lang, bn),
+            })}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 lg:col-span-6">
+          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+              <span className="text-xs font-medium">{t.waterStreak}</span>
+              <Flame className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            </div>
+            <div className="mt-4">
+              <p className="font-mono-num text-3xl font-semibold text-slate-900 dark:text-slate-50">
+                {formatDigits(waterStreak, lang, bn)}{' '}
+                <span className="text-sm font-normal text-slate-400">{t.daysUnit}</span>
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {t.goalLabel}: {formatDigits(settings.dailyGoals.water, lang, bn)}{' '}
+                {TRANSLATIONS[lang].dashboard.glassesUnit}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+              <span className="text-xs font-medium">{t.standStreak}</span>
+              <Footprints className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+            </div>
+            <div className="mt-4">
+              <p className="font-mono-num text-3xl font-semibold text-slate-900 dark:text-slate-50">
+                {formatDigits(standStreak, lang, bn)}{' '}
+                <span className="text-sm font-normal text-slate-400">{t.daysUnit}</span>
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {t.goalLabel}: {formatDigits(settings.dailyGoals.stand, lang, bn)}{' '}
+                {TRANSLATIONS[lang].dashboard.timesUnit}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Charts */}
+      {!hasAnyData ? (
+        <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-8 text-center dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-10">
+          <p className="text-base font-medium text-slate-800 dark:text-slate-200">
+            {t.emptyChartsTitle}
+          </p>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-500 dark:text-slate-400">
+            {t.emptyChartsBody}
+          </p>
+          <button
+            type="button"
+            onClick={onLoadDemo}
+            className="mt-5 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950"
+          >
+            {TRANSLATIONS[lang].settings.loadDemoBtn}
+          </button>
+        </section>
+      ) : (
+        <div className="space-y-5">
+          {/* Screen Time Chart */}
+          <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-6 dark:border-slate-800/80 dark:bg-[#111A18]/95">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {t.screenTimeChart}
+              </h2>
+              <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-emerald-600" />
+                  {t.activeHours}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-slate-400" />
+                  {t.idleHours}
+                </span>
+              </div>
+            </div>
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="activeBarGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#10B981" />
+                      <stop offset="100%" stopColor="#059669" />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" vertical={false} />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 11, fill: '#64748B' }}
+                    axisLine={false}
+                    tickLine={false}
+                    interval={range === 'month' ? 3 : 0}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: '#64748B' }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(13,148,136,0.06)' }}
+                    contentStyle={tooltipStyle}
+                  />
+                  <Bar
+                    dataKey="activeHours"
+                    name={t.activeHours}
+                    stackId="a"
+                    fill="url(#activeBarGrad)"
+                    radius={[0, 0, 4, 4]}
+                  />
+                  <Bar
+                    dataKey="idleHours"
+                    name={t.idleHours}
+                    stackId="a"
+                    fill="#94A3B8"
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+
+          {/* Water & Stand-ups side-by-side */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-6 dark:border-slate-800/80 dark:bg-[#111A18]/95">
+              <h2 className="mb-4 text-base font-semibold text-slate-900 dark:text-slate-100">
+                {t.waterChart}
+              </h2>
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="waterBarGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#38BDF8" />
+                        <stop offset="100%" stopColor="#2563EB" />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      axisLine={false}
+                      tickLine={false}
+                      interval={range === 'month' ? 4 : 0}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(37,99,235,0.06)' }}
+                      contentStyle={tooltipStyle}
+                    />
+                    <ReferenceLine
+                      y={settings.dailyGoals.water}
+                      stroke="#2563EB"
+                      strokeDasharray="4 4"
+                    />
+                    <Bar
+                      dataKey="water"
+                      name={t.glasses}
+                      fill="url(#waterBarGrad)"
+                      radius={[6, 6, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+
+            <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-6 dark:border-slate-800/80 dark:bg-[#111A18]/95">
+              <h2 className="mb-4 text-base font-semibold text-slate-900 dark:text-slate-100">
+                {t.standChart}
+              </h2>
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="standBarGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#2DD4BF" />
+                        <stop offset="100%" stopColor="#0D9488" />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      axisLine={false}
+                      tickLine={false}
+                      interval={range === 'month' ? 4 : 0}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(13,148,136,0.06)' }}
+                      contentStyle={tooltipStyle}
+                    />
+                    <ReferenceLine
+                      y={settings.dailyGoals.stand}
+                      stroke="#0D9488"
+                      strokeDasharray="4 4"
+                    />
+                    <Bar
+                      dataKey="stands"
+                      name={t.standUps}
+                      fill="url(#standBarGrad)"
+                      radius={[6, 6, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* Achievements / Badges */}
+      <section className="rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card">
+        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+          {t.badgesTitle}
+        </h2>
+        <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+          {badges.map((b) => {
+            const info = badgeText(b.id);
+            const pct = Math.round((b.progress / Math.max(1, b.target)) * 100);
+            return (
+              <div
+                key={b.id}
+                className={`rounded-xl border p-4 transition-colors ${
+                  b.unlocked
+                    ? 'border-teal-200 bg-teal-50/60 dark:border-teal-800/70 dark:bg-teal-950/25'
+                    : 'border-slate-200/80 bg-slate-50/40 dark:border-slate-800/80 dark:bg-slate-900/30'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <Award
+                    className={`h-5 w-5 shrink-0 ${
+                      b.unlocked
+                        ? 'text-teal-600 dark:text-teal-400'
+                        : 'text-slate-400 dark:text-slate-600'
+                    }`}
+                  />
+                  <span className="font-mono-num text-xs text-slate-500 dark:text-slate-400">
+                    {formatDigits(b.progress, lang, bn)}/{formatDigits(b.target, lang, bn)}
+                  </span>
+                </div>
+                <p className="mt-2.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {info.title}
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  {info.desc}
+                </p>
+                <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                  <div
+                    className={`h-full rounded-full ${
+                      b.unlocked ? 'bg-teal-600 dark:bg-teal-400' : 'bg-slate-400 dark:bg-slate-600'
+                    }`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Export / Import / Clear Data */}
+      <section className="rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card">
+        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+          {t.dataControlsTitle}
+        </h2>
+        <div className="mt-4 flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onExportCsv}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Download className="h-4 w-4" />
+            <span>{t.exportCsv}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onExportJson}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Download className="h-4 w-4" />
+            <span>{t.exportJson}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Upload className="h-4 w-4" />
+            <span>{t.importJson}</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={handleFileChange}
+          />
+          <button
+            type="button"
+            onClick={() => setClearConfirmOpen(true)}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-900/60 dark:bg-slate-900 dark:text-rose-400 dark:hover:bg-rose-950/30 sm:ml-auto"
+          >
+            <Trash2 className="h-4 w-4" />
+            <span>{t.clearAll}</span>
+          </button>
+        </div>
+      </section>
+
+      <ConfirmDialog
+        open={clearConfirmOpen}
+        title={t.clearConfirmTitle}
+        body={t.clearConfirmBody}
+        confirmLabel={t.clearAll}
+        cancelLabel={TRANSLATIONS[lang].common.cancel}
+        destructive
+        onConfirm={() => {
+          onClearAll();
+          setClearConfirmOpen(false);
+        }}
+        onCancel={() => setClearConfirmOpen(false)}
+      />
+    </div>
+  );
+}

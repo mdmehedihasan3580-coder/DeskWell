@@ -1,0 +1,9 @@
+{
+  "appId": "com.deskwell.app",
+  "appName": "DeskWell",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#f0f7f6"
+  }
+}

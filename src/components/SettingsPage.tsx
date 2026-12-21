@@ -1,0 +1,547 @@
+import { useState } from 'react';
+import {
+  Bell,
+  ChevronDown,
+  Database,
+  Laptop,
+  RotateCcw,
+  Sparkles,
+  Volume2,
+} from 'lucide-react';
+import type { NotifPermission } from '../hooks/useNotifications';
+import type { AppSettings, SoundPreset, ThemeMode } from '../types';
+import { TRANSLATIONS } from '../utils/i18n';
+import { playReminderSound } from '../utils/sound';
+import { ConfirmDialog } from './ConfirmDialog';
+
+interface SettingsPageProps {
+  settings: AppSettings;
+  permission: NotifPermission;
+  usingNativeIdleApi: boolean;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onRequestPermission: () => Promise<NotifPermission>;
+  onSendTestNotification: () => void;
+  onLoadDemo: () => void;
+  onResetDefaults: () => void;
+  onRestartOnboarding: () => void;
+}
+
+export function SettingsPage({
+  settings,
+  permission,
+  onUpdateSettings,
+  onRequestPermission,
+  onSendTestNotification,
+  onLoadDemo,
+  onResetDefaults,
+  onRestartOnboarding,
+}: SettingsPageProps) {
+  const lang = settings.language;
+  const t = TRANSLATIONS[lang].settings;
+  const remT = TRANSLATIONS[lang].reminders;
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  const notifDescription =
+    permission === 'granted'
+      ? t.notifGranted
+      : permission === 'denied'
+        ? t.notifDenied
+        : permission === 'unsupported'
+          ? t.notifUnsupported
+          : t.notifDefault;
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+          {t.title}
+        </h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t.subtitle}</p>
+      </div>
+
+      {/* 1. Simple Essentials: Language & Theme */}
+      <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
+        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+          {t.appearanceTitle}
+        </h2>
+        <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800/80">
+          <div className="flex flex-wrap items-center justify-between gap-4 py-3.5 first:pt-0">
+            <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              {t.languageLabel}
+            </span>
+            <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ language: 'bn' })}
+                className={`whitespace-nowrap rounded-lg px-4 py-2 text-xs font-medium transition-colors ${
+                  lang === 'bn'
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                বাংলা
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ language: 'en' })}
+                className={`whitespace-nowrap rounded-lg px-4 py-2 text-xs font-medium transition-colors ${
+                  lang === 'en'
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                English
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 py-3.5 last:pb-0">
+            <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              {t.themeLabel}
+            </span>
+            <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+              {(['light', 'dark', 'system'] as ThemeMode[]).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => onUpdateSettings({ theme: mode })}
+                  className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
+                    settings.theme === mode
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {mode === 'light'
+                    ? t.themeLight
+                    : mode === 'dark'
+                      ? t.themeDark
+                      : t.themeSystem}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Simple Daily Goals */}
+      <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
+        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+          {t.goalsTitle}
+        </h2>
+        <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <label className="block">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              {t.waterGoalLabel}
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={24}
+              value={settings.dailyGoals.water}
+              onChange={(e) =>
+                onUpdateSettings({
+                  dailyGoals: {
+                    ...settings.dailyGoals,
+                    water: Math.max(1, Number(e.target.value) || 8),
+                  },
+                })
+              }
+              className="font-mono-num mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              {t.glassSizeLabel}
+            </span>
+            <input
+              type="number"
+              min={100}
+              max={1000}
+              step={25}
+              value={settings.glassSizeMl}
+              onChange={(e) =>
+                onUpdateSettings({
+                  glassSizeMl: Math.max(100, Number(e.target.value) || 250),
+                })
+              }
+              className="font-mono-num mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              {t.standGoalLabel}
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={30}
+              value={settings.dailyGoals.stand}
+              onChange={(e) =>
+                onUpdateSettings({
+                  dailyGoals: {
+                    ...settings.dailyGoals,
+                    stand: Math.max(1, Number(e.target.value) || 8),
+                  },
+                })
+              }
+              className="font-mono-num mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              {t.eyeGoalLabel}
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={40}
+              value={settings.dailyGoals.eye}
+              onChange={(e) =>
+                onUpdateSettings({
+                  dailyGoals: {
+                    ...settings.dailyGoals,
+                    eye: Math.max(1, Number(e.target.value) || 12),
+                  },
+                })
+              }
+              className="font-mono-num mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+          </label>
+        </div>
+      </section>
+
+      {/* 3. Sound & Alerts (clean side-by-side) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            {t.soundTitle}
+          </h2>
+          <div className="mt-4 space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-sm text-slate-700 dark:text-slate-200">
+                {t.defaultSoundLabel}
+              </span>
+              <select
+                value={settings.sound}
+                onChange={(e) => onUpdateSettings({ sound: e.target.value as SoundPreset })}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+              >
+                <option value="chime">{remT.soundOptions.chime}</option>
+                <option value="bell">{remT.soundOptions.bell}</option>
+                <option value="soft">{remT.soundOptions.soft}</option>
+                <option value="none">{remT.soundOptions.none}</option>
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={settings.soundMuted}
+                  onChange={(e) => onUpdateSettings({ soundMuted: e.target.checked })}
+                  className="h-4 w-4 accent-teal-600"
+                />
+                <span>{t.muteAllLabel}</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={() =>
+                  playReminderSound(settings.sound, settings.soundVolume, false)
+                }
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              >
+                <Volume2 className="h-3.5 w-3.5" />
+                <span>{t.previewSound}</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section className="surface-card flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
+          <div>
+            <div className="flex items-center gap-2">
+              <Bell className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {t.notificationsTitle}
+              </h2>
+            </div>
+            <p className="mt-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              {notifDescription}
+            </p>
+          </div>
+          <div className="mt-5 flex flex-wrap gap-2.5">
+            {permission === 'default' && (
+              <button
+                type="button"
+                onClick={() => {
+                  void onRequestPermission();
+                }}
+                className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+              >
+                {t.enableNotif}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onSendTestNotification}
+              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              {t.testNotif}
+            </button>
+          </div>
+        </section>
+      </div>
+
+      {/* 4. Collapsible More Options (keeps everyday view super simple!) */}
+      <section className="surface-card overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 dark:border-slate-800/80 dark:bg-[#111A18]/95">
+        <button
+          type="button"
+          onClick={() => setShowAdvanced((v) => !v)}
+          aria-expanded={showAdvanced}
+          className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-900/40 sm:px-6"
+        >
+          <div>
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {t.advancedTitle}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              {t.advancedDesc}
+            </p>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-teal-700 dark:text-teal-400">
+            <span className="hidden sm:inline">
+              {showAdvanced ? t.hideAdvanced : t.showAdvanced}
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 transition-transform duration-200 ${
+                showAdvanced ? 'rotate-180' : ''
+              }`}
+            />
+          </span>
+        </button>
+
+        {showAdvanced && (
+          <div className="space-y-6 border-t border-slate-100 p-5 dark:border-slate-800/80 sm:p-6">
+            {/* Bengali numerals & Volume */}
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                    {t.bengaliNumeralsLabel}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t.bengaliNumeralsDesc}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.useBengaliNumerals}
+                  aria-label={t.bengaliNumeralsLabel}
+                  onClick={() =>
+                    onUpdateSettings({ useBengaliNumerals: !settings.useBengaliNumerals })
+                  }
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                    settings.useBengaliNumerals
+                      ? 'bg-teal-600 dark:bg-teal-500'
+                      : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                      settings.useBengaliNumerals ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {t.volumeLabel}
+                  </span>
+                  <span className="font-mono-num text-xs text-slate-500">
+                    {Math.round(settings.soundVolume * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={settings.soundVolume}
+                  onChange={(e) =>
+                    onUpdateSettings({ soundVolume: Number(e.target.value), soundMuted: false })
+                  }
+                  className="mt-2 w-full accent-teal-600"
+                />
+              </div>
+            </div>
+
+            {/* Idle & Screen Limit */}
+            <div className="grid grid-cols-1 gap-5 border-t border-slate-100 pt-5 dark:border-slate-800/80 md:grid-cols-3">
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                  {t.idleThresholdLabel} ({t.minutesUnit})
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={settings.idleThresholdMinutes}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      idleThresholdMinutes: Math.max(1, Number(e.target.value) || 5),
+                    })
+                  }
+                  className="font-mono-num mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                  {t.screenLimitHoursLabel}
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  max={16}
+                  value={settings.dailyScreenLimitHours}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      dailyScreenLimitHours: Math.max(1, Number(e.target.value) || 8),
+                    })
+                  }
+                  className="font-mono-num mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                />
+              </label>
+
+              <div className="flex items-center justify-between gap-3 md:pt-6">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                  {t.screenLimitToggle}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.screenLimitEnabled}
+                  aria-label={t.screenLimitToggle}
+                  onClick={() =>
+                    onUpdateSettings({ screenLimitEnabled: !settings.screenLimitEnabled })
+                  }
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                    settings.screenLimitEnabled
+                      ? 'bg-teal-600 dark:bg-teal-500'
+                      : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                      settings.screenLimitEnabled ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {/* Data & Reset */}
+            <div className="space-y-4 border-t border-slate-100 pt-5 dark:border-slate-800/80">
+              <div className="flex items-center gap-2">
+                <Database className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {t.dataTitle}
+                </h3>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onLoadDemo}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-teal-600 px-4 py-2 text-xs font-medium text-white hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>{t.loadDemoBtn}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onRestartOnboarding}
+                  className="whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  {t.restartOnboarding}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setResetConfirmOpen(true)}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>{t.resetDefaultsBtn}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Desktop App Packaging Guide */}
+            <div className="border-t border-slate-100 pt-5 dark:border-slate-800/80">
+              <div className="flex items-center gap-2">
+                <Laptop className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {t.desktopGuideTitle}
+                </h3>
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                {t.desktopGuideDesc}
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/50">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    {t.desktopPoints.wrapperTitle}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    {t.desktopPoints.wrapperDesc}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/50">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    {t.desktopPoints.uptimeTitle}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    {t.desktopPoints.uptimeDesc}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/50">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    {t.desktopPoints.trayTitle}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    {t.desktopPoints.trayDesc}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/50">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    {t.desktopPoints.autostartTitle}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    {t.desktopPoints.autostartDesc}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <ConfirmDialog
+        open={resetConfirmOpen}
+        title={t.resetConfirmTitle}
+        body={t.resetConfirmBody}
+        confirmLabel={t.resetDefaultsBtn}
+        cancelLabel={TRANSLATIONS[lang].common.cancel}
+        onConfirm={() => {
+          onResetDefaults();
+          setResetConfirmOpen(false);
+        }}
+        onCancel={() => setResetConfirmOpen(false)}
+      />
+    </div>
+  );
+}
