@@ -3,6 +3,7 @@ productName: DeskWell
 copyright: Copyright © 2026 DeskWell
 
 extraMetadata:
+  name: deskwell
   main: electron/main.cjs
   description: Calm desktop health and screen-time companion
   author: DeskWell
@@ -13,10 +14,12 @@ directories:
 
 files:
   - dist/**/*
+  - '!dist/assets/aistudio/**/*'
   - electron/**/*
   - build/icon.png
   - build/icon.ico
   - package.json
+  - '!node_modules/**/*'
 
 asar: true
 

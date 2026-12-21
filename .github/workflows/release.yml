@@ -45,11 +45,11 @@ jobs:
         shell: pwsh
         run: |
           if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            $raw = "${{ inputs.version }}"
+            $raw = "${{ inputs.version }}".Trim()
             if ([string]::IsNullOrWhiteSpace($raw)) { $raw = "0.0.0-manual" }
             $tag = if ($raw.StartsWith("v")) { $raw } else { "v$raw" }
           } else {
-            $tag = "${{ github.ref_name }}"
+            $tag = "${{ github.ref_name }}".Trim()
           }
           $ver = $tag.TrimStart("v")
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
@@ -60,25 +60,32 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Install web dependencies
-        run: npm ci
+        shell: pwsh
+        run: |
+          if (Test-Path "package-lock.json") {
+            npm ci --legacy-peer-deps
+          } else {
+            npm install --no-audit --no-fund --legacy-peer-deps
+          }
+
+      - name: Generate DeskWell icons
+        run: node scripts/generate-icons.mjs
 
       - name: Build web app (dist/)
         run: npm run build
 
-      - name: Generate DeskWell icons
-        run: node build/generate-icons.mjs
-
-      - name: Install Electron & electron-builder (CI only)
-        run: npm install --no-save electron electron-builder
+      - name: Install Electron & electron-builder (CI runner only)
+        run: npm install --save-dev --no-audit --no-fund --legacy-peer-deps electron electron-builder
 
       - name: Set app version for packaging
         shell: pwsh
         run: |
           $ver = "${{ steps.meta.outputs.version }}"
           npm version $ver --no-git-tag-version --allow-same-version
+          if (-not (Test-Path "dist\index.html")) { throw "Missing dist\index.html after build" }
+          if (-not (Test-Path "build\icon.ico")) { throw "Missing build\icon.ico after icon generation" }
 
       - name: Build Windows Installer & Portable EXE
         id: build
@@ -172,7 +179,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Setup Java 21 (Temurin)
         uses: actions/setup-java@v4
@@ -184,19 +190,27 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install web dependencies
-        run: npm ci
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --legacy-peer-deps
+          else
+            npm install --no-audit --no-fund --legacy-peer-deps
+          fi
+
+      - name: Generate DeskWell icons
+        run: node scripts/generate-icons.mjs
 
       - name: Build web app (dist/)
         run: npm run build
 
-      - name: Generate DeskWell icons
-        run: node build/generate-icons.mjs
-
-      - name: Install Capacitor (CI only)
-        run: npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+      - name: Install Capacitor (CI runner only)
+        run: |
+          npm install --no-audit --no-fund --legacy-peer-deps @capacitor/core @capacitor/android
+          npm install --save-dev --no-audit --no-fund --legacy-peer-deps @capacitor/cli
 
       - name: Add Android platform & apply icons + version
         run: |
+          rm -rf dist/assets/aistudio
           npx cap add android
           # Replace default adaptive XML icons with our generated DeskWell PNG icons
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
@@ -204,6 +218,7 @@ jobs:
           # Update versionName and versionCode inside android/app/build.gradle
           sed -i -E "s/versionCode[[:space:]]+[0-9]+/versionCode ${{ steps.meta.outputs.version_code }}/" android/app/build.gradle
           sed -i -E "s/versionName[[:space:]]+\"[^\"]+\"/versionName \"${{ steps.meta.outputs.version }}\"/" android/app/build.gradle
+          grep -E 'versionCode|versionName' android/app/build.gradle
           npx cap sync android
 
       - name: Build APK (Signed Release or Debug fallback)
@@ -220,7 +235,7 @@ jobs:
 
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "Android keystore secret detected — building signed Release APK."
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release-keystore.jks"
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release-keystore.jks"
             chmod +x android/gradlew
             (
               cd android && ./gradlew assembleRelease \
@@ -275,7 +290,7 @@ jobs:
 
       - name: Combine SHA-256 checksums
         run: |
-          cat release-assets/windows-checksums.txt release-assets/android-checksums.txt > release-assets/checksums-sha256.txt
+          cat release-assets/windows-checksums.txt release-assets/android-checksums.txt | tr -d '\r' > release-assets/checksums-sha256.txt
           echo "=== Release Files ==="
           ls -lh release-assets/
           echo "=== Combined Checksums ==="

@@ -61,5 +61,5 @@ npm run lint     # Type-check with TypeScript
 
 To regenerate the app icons (`build/icon.png`, `build/icon.ico`, `build/icon-512.png`, and Android `mipmap-*` PNGs):
 ```bash
-node build/generate-icons.mjs
+node scripts/generate-icons.mjs
 ```
