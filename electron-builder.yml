@@ -23,6 +23,10 @@ files:
 
 asar: true
 
+asarUnpack:
+  - build/icon.png
+  - build/icon.ico
+
 win:
   icon: build/icon.ico
   target:
@@ -35,6 +39,8 @@ win:
 
 nsis:
   artifactName: DeskWell-Setup-${version}.${ext}
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true

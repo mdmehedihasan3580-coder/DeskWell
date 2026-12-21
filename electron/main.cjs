@@ -10,7 +10,10 @@ let isQuitting = false;
 const FIRST_RUN_FLAG = () => path.join(app.getPath('userData'), 'autostart-initialized.json');
 
 function getAppIconPath() {
+  const unpackedBase = path.join(__dirname, '..').replace('app.asar', 'app.asar.unpacked');
   const candidates = [
+    path.join(unpackedBase, 'build', 'icon.png'),
+    path.join(unpackedBase, 'build', 'icon.ico'),
     path.join(__dirname, '..', 'build', 'icon.png'),
     path.join(__dirname, '..', 'build', 'icon.ico'),
   ];
