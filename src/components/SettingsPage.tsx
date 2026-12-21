@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bell,
   ChevronDown,
@@ -41,6 +41,40 @@ export function SettingsPage({
   const remT = TRANSLATIONS[lang].reminders;
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const isDesktopApp = Boolean(
+    typeof window !== 'undefined' && window.deskwellDesktop?.isDesktop
+  );
+  const [autoStartEnabled, setAutoStartEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const bridge = window.deskwellDesktop;
+    if (!bridge?.getAutoStart) return;
+    let active = true;
+    bridge
+      .getAutoStart()
+      .then((val) => {
+        if (active) setAutoStartEnabled(Boolean(val));
+      })
+      .catch(() => {
+        if (active) setAutoStartEnabled(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleToggleAutoStart = async () => {
+    const bridge = window.deskwellDesktop;
+    if (!bridge?.setAutoStart) return;
+    const next = !(autoStartEnabled ?? false);
+    setAutoStartEnabled(next);
+    try {
+      const actual = await bridge.setAutoStart(next);
+      setAutoStartEnabled(Boolean(actual));
+    } catch {
+      setAutoStartEnabled(!next);
+    }
+  };
 
   const notifDescription =
     permission === 'granted'
@@ -59,6 +93,52 @@ export function SettingsPage({
         </h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t.subtitle}</p>
       </div>
+
+      {/* 0. Windows Desktop Auto-Start (only shown inside the packaged .exe) */}
+      {isDesktopApp && (
+        <section className="surface-card rounded-2xl border border-teal-200/70 bg-gradient-to-br from-teal-50/75 via-white to-white p-5 dark:border-teal-900/60 dark:from-teal-950/35 dark:via-[#111A18] dark:to-[#111A18] sm:p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Laptop className="h-4 w-4 text-teal-700 dark:text-teal-400" />
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  {t.desktopAutoStartTitle}
+                </h2>
+              </div>
+              <p className="mt-1.5 text-sm font-medium text-slate-800 dark:text-slate-200">
+                {t.desktopAutoStartLabel}
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                {t.desktopAutoStartDesc}
+              </p>
+              <p className="mt-2 text-xs font-medium text-teal-700 dark:text-teal-400">
+                ✓ {t.desktopIdleActiveNote}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(autoStartEnabled)}
+              aria-label={t.desktopAutoStartLabel}
+              disabled={autoStartEnabled === null}
+              onClick={() => {
+                void handleToggleAutoStart();
+              }}
+              className={`relative mt-1 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+                autoStartEnabled
+                  ? 'bg-teal-600 dark:bg-teal-500'
+                  : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                  autoStartEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* 1. Simple Essentials: Language & Theme */}
       <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
@@ -480,52 +560,54 @@ export function SettingsPage({
               </div>
             </div>
 
-            {/* Desktop App Packaging Guide */}
-            <div className="border-t border-slate-100 pt-5 dark:border-slate-800/80">
-              <div className="flex items-center gap-2">
-                <Laptop className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  {t.desktopGuideTitle}
-                </h3>
+            {/* Desktop App Packaging Guide (only shown in browser / web preview) */}
+            {!isDesktopApp && (
+              <div className="border-t border-slate-100 pt-5 dark:border-slate-800/80">
+                <div className="flex items-center gap-2">
+                  <Laptop className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {t.desktopGuideTitle}
+                  </h3>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  {t.desktopGuideDesc}
+                </p>
+                <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/50">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {t.desktopPoints.wrapperTitle}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                      {t.desktopPoints.wrapperDesc}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/50">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {t.desktopPoints.uptimeTitle}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                      {t.desktopPoints.uptimeDesc}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/50">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {t.desktopPoints.trayTitle}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                      {t.desktopPoints.trayDesc}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/50">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {t.desktopPoints.autostartTitle}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                      {t.desktopPoints.autostartDesc}
+                    </p>
+                  </div>
+                </div>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                {t.desktopGuideDesc}
-              </p>
-              <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/50">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    {t.desktopPoints.wrapperTitle}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                    {t.desktopPoints.wrapperDesc}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/50">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    {t.desktopPoints.uptimeTitle}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                    {t.desktopPoints.uptimeDesc}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/50">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    {t.desktopPoints.trayTitle}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                    {t.desktopPoints.trayDesc}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/50">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    {t.desktopPoints.autostartTitle}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                    {t.desktopPoints.autostartDesc}
-                  </p>
-                </div>
-              </div>
-            </div>
+            )}
           </div>
         )}
       </section>

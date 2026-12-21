@@ -48,13 +48,37 @@ export function useIdleDetector(thresholdMinutes: number): IdleState {
       }
     };
 
+    const checkDesktopIdle = () => {
+      const desktopBridge = window.deskwellDesktop;
+      if (!desktopBridge?.getIdleTimeSeconds) return false;
+      setUsingNativeApi(true);
+      desktopBridge
+        .getIdleTimeSeconds()
+        .then((idleSeconds) => {
+          const idleNow = idleSeconds * 1000 >= thresholdMs;
+          setIsIdle(idleNow);
+          if (!idleNow) {
+            lastActivityRef.current = Date.now();
+          }
+        })
+        .catch(() => {
+          const elapsed = Date.now() - lastActivityRef.current;
+          setIsIdle(elapsed >= thresholdMs);
+        });
+      return true;
+    };
+
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
+        if (checkDesktopIdle()) return;
         // Returning to tab counts as user presence check
         const elapsed = Date.now() - lastActivityRef.current;
         setIsIdle(elapsed >= thresholdMs);
       }
     };
+
+    // Check immediately if running inside the desktop wrapper
+    checkDesktopIdle();
 
     window.addEventListener('mousemove', handlePointer, { passive: true });
     window.addEventListener('pointerdown', markActive, { passive: true });
@@ -65,28 +89,7 @@ export function useIdleDetector(thresholdMinutes: number): IdleState {
     document.addEventListener('visibilitychange', handleVisibility);
 
     const checkInterval = window.setInterval(() => {
-      const desktopBridge = (
-        window as unknown as {
-          deskwellDesktop?: { getIdleTimeSeconds?: () => Promise<number> };
-        }
-      ).deskwellDesktop;
-
-      if (desktopBridge?.getIdleTimeSeconds) {
-        desktopBridge
-          .getIdleTimeSeconds()
-          .then((idleSeconds) => {
-            const idleNow = idleSeconds * 1000 >= thresholdMs;
-            setIsIdle(idleNow);
-            if (!idleNow) {
-              lastActivityRef.current = Date.now();
-            }
-          })
-          .catch(() => {
-            const elapsed = Date.now() - lastActivityRef.current;
-            setIsIdle(elapsed >= thresholdMs);
-          });
-        return;
-      }
+      if (checkDesktopIdle()) return;
 
       if (!usingNativeApi) {
         const elapsed = Date.now() - lastActivityRef.current;

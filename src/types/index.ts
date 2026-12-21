@@ -39,6 +39,7 @@ export interface AppSettings {
   dnd: DndState;
   onboardingCompleted: boolean;
   isPaused: boolean;
+  pausedAtTs?: number | null;
 }
 
 export interface Reminder {
@@ -130,4 +131,20 @@ export interface ToastMessage {
   tone?: 'teal' | 'blue' | 'amber' | 'neutral';
   undoLabel?: string;
   onUndo?: () => void;
+}
+
+export interface DeskWellDesktopBridge {
+  isDesktop: boolean;
+  platform?: string;
+  getIdleTimeSeconds: () => Promise<number>;
+  getSystemUptimeSeconds: () => Promise<number>;
+  getAutoStart: () => Promise<boolean>;
+  setAutoStart: (enabled: boolean) => Promise<boolean>;
+  onSystemResume?: (callback: () => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    deskwellDesktop?: DeskWellDesktopBridge;
+  }
 }

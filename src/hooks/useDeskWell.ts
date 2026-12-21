@@ -397,9 +397,13 @@ export function useDeskWell() {
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
+    const unsubscribeResume = window.deskwellDesktop?.onSystemResume?.(() => {
+      tick();
+    });
     return () => {
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', onVisibility);
+      unsubscribeResume?.();
     };
   }, [notifications]);
 
@@ -490,21 +494,28 @@ export function useDeskWell() {
           'neutral'
         );
       }, 0);
+      const pausedAt = prev.settings.pausedAtTs;
+      const pauseDurationMs =
+        !nextPaused && pausedAt && now > pausedAt ? now - pausedAt : 0;
+
       return {
         ...prev,
         lastTickTs: now,
         settings: {
           ...prev.settings,
           isPaused: nextPaused,
+          pausedAtTs: nextPaused ? now : null,
         },
-        // Shift reminder baselines slightly when resuming so paused duration doesn't immediately trigger all
+        // Shift reminder baselines forward by the paused duration so short pauses preserve countdown progress
         reminders: nextPaused
           ? prev.reminders
-          : prev.reminders.map((r) => ({
-              ...r,
-              lastFiredAt: now,
-              snoozedUntil: null,
-            })),
+          : pauseDurationMs > 0
+            ? prev.reminders.map((r) => ({
+                ...r,
+                lastFiredAt: Math.min(now, r.lastFiredAt + pauseDurationMs),
+                snoozedUntil: r.snoozedUntil ? r.snoozedUntil + pauseDurationMs : null,
+              }))
+            : prev.reminders,
       };
     });
   }, [pushToast]);
@@ -605,6 +616,28 @@ export function useDeskWell() {
     });
   }, [recomputeDayScore]);
 
+  const setWaterCount = useCallback(
+    (count: number) => {
+      const target = Math.max(0, Math.round(count));
+      const dateKey = getLocalDateKey();
+      setData((prev) => {
+        const cur = prev.dailyStats[dateKey] ?? createEmptyDailyStats(dateKey);
+        if (cur.waterCount === target) return prev;
+        return recomputeDayScore(
+          {
+            ...prev,
+            dailyStats: {
+              ...prev.dailyStats,
+              [dateKey]: { ...cur, waterCount: target },
+            },
+          },
+          dateKey
+        );
+      });
+    },
+    [recomputeDayScore]
+  );
+
   const decrementStand = useCallback(() => {
     const dateKey = getLocalDateKey();
     setData((prev) => {
@@ -616,6 +649,24 @@ export function useDeskWell() {
           dailyStats: {
             ...prev.dailyStats,
             [dateKey]: { ...cur, standCount: cur.standCount - 1 },
+          },
+        },
+        dateKey
+      );
+    });
+  }, [recomputeDayScore]);
+
+  const decrementEyeBreak = useCallback(() => {
+    const dateKey = getLocalDateKey();
+    setData((prev) => {
+      const cur = prev.dailyStats[dateKey] ?? createEmptyDailyStats(dateKey);
+      if (cur.eyeBreakCount <= 0) return prev;
+      return recomputeDayScore(
+        {
+          ...prev,
+          dailyStats: {
+            ...prev.dailyStats,
+            [dateKey]: { ...cur, eyeBreakCount: cur.eyeBreakCount - 1 },
           },
         },
         dateKey
@@ -683,6 +734,36 @@ export function useDeskWell() {
       },
     });
   }, [data.reminders, data.settings.language, logReminderAction, pushToast, decrementStand]);
+
+  const quickLogEyeBreak = useCallback(() => {
+    const eyeRem = data.reminders.find((r) => r.type === 'eye');
+    if (eyeRem) {
+      logReminderAction([eyeRem], 'done');
+    } else {
+      const dateKey = getLocalDateKey();
+      setData((prev) => {
+        const cur = prev.dailyStats[dateKey] ?? createEmptyDailyStats(dateKey);
+        return recomputeDayScore(
+          {
+            ...prev,
+            dailyStats: {
+              ...prev.dailyStats,
+              [dateKey]: { ...cur, eyeBreakCount: cur.eyeBreakCount + 1 },
+            },
+          },
+          dateKey
+        );
+      });
+    }
+    const lang = data.settings.language;
+    pushToast(TRANSLATIONS[lang].dashboard.eyeLoggedToast, 'blue', {
+      label: TRANSLATIONS[lang].dashboard.undo,
+      onUndo: () => {
+        decrementEyeBreak();
+        pushToast(TRANSLATIONS[lang].dashboard.undoneToast, 'neutral');
+      },
+    });
+  }, [data.reminders, data.settings.language, logReminderAction, pushToast, recomputeDayScore, decrementEyeBreak]);
 
   const startBreak = useCallback(
     (reminderList: Reminder[] = [], customDurationSec?: number) => {
@@ -880,7 +961,11 @@ export function useDeskWell() {
     logReminderAction,
     quickLogWater,
     decrementWater,
+    setWaterCount,
     quickLogStand,
+    decrementStand,
+    quickLogEyeBreak,
+    decrementEyeBreak,
     setTodayMood,
     startBreak,
     finishBreakEarly,

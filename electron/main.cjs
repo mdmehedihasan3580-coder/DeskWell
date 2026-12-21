@@ -196,6 +196,14 @@ if (!gotSingleInstanceLock) {
     registerIpcHandlers();
     createWindow();
     createTray();
+
+    const notifyResume = () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('deskwell:system-resume');
+      }
+    };
+    powerMonitor.on('resume', notifyResume);
+    powerMonitor.on('unlock-screen', notifyResume);
   });
 
   app.on('before-quit', () => {

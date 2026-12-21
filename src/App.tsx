@@ -17,6 +17,17 @@ export default function App() {
 
   const { settings } = dw.data;
 
+  const {
+    quickLogWater,
+    quickLogStand,
+    startBreak,
+    togglePause,
+    reminderQueue,
+    activeBreak,
+  } = dw;
+
+  const hasOpenOverlay = reminderQueue.length > 0 || activeBreak !== null;
+
   // Global keyboard shortcuts (disabled while typing in inputs or modals)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -31,27 +42,27 @@ export default function App() {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (!settings.onboardingCompleted || dw.reminderQueue.length > 0 || dw.activeBreak) return;
+      if (!settings.onboardingCompleted || hasOpenOverlay) return;
 
       const key = e.key.toLowerCase();
       if (key === 'w') {
         e.preventDefault();
-        dw.quickLogWater();
+        quickLogWater();
       } else if (key === 's') {
         e.preventDefault();
-        dw.quickLogStand();
+        quickLogStand();
       } else if (key === 'b') {
         e.preventDefault();
-        dw.startBreak([], 120);
+        startBreak([], 120);
       } else if (key === 'p') {
         e.preventDefault();
-        dw.togglePause();
+        togglePause();
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settings.onboardingCompleted, dw]);
+  }, [settings.onboardingCompleted, hasOpenOverlay, quickLogWater, quickLogStand, startBreak, togglePause]);
 
   const handleToggleTheme = () => {
     const isDarkNow = document.documentElement.classList.contains('dark');
@@ -103,7 +114,11 @@ export default function App() {
             waterPulseTick={dw.waterPulseTick}
             onLogWater={dw.quickLogWater}
             onDecrementWater={dw.decrementWater}
+            onSetWaterCount={dw.setWaterCount}
             onLogStand={dw.quickLogStand}
+            onDecrementStand={dw.decrementStand}
+            onLogEyeBreak={dw.quickLogEyeBreak}
+            onDecrementEyeBreak={dw.decrementEyeBreak}
             onSetMood={dw.setTodayMood}
             onStartBreak={() => dw.startBreak([], 120)}
             onTriggerReminder={dw.triggerReminderNow}

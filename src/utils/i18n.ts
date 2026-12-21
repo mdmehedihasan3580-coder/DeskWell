@@ -72,6 +72,9 @@ export interface Translations {
     moodTired: string;
     moodTiredHint: string;
     moodSavedHint: string;
+    eyeLoggedToast: string;
+    pcUptimeLabel: string;
+    limitProgressLabel: string;
   };
   reminders: {
     title: string;
@@ -273,6 +276,10 @@ export interface Translations {
     advancedDesc: string;
     showAdvanced: string;
     hideAdvanced: string;
+    desktopAutoStartTitle: string;
+    desktopAutoStartLabel: string;
+    desktopAutoStartDesc: string;
+    desktopIdleActiveNote: string;
     desktopGuideTitle: string;
     desktopGuideDesc: string;
     desktopPoints: {
@@ -388,6 +395,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       moodTired: 'Tired',
       moodTiredHint: 'Try a 2-min break or drink some water.',
       moodSavedHint: 'Checked in for today.',
+      eyeLoggedToast: 'Eye break logged! Great care for your eyes.',
+      pcUptimeLabel: 'PC on',
+      limitProgressLabel: 'Daily limit',
     },
     reminders: {
       title: 'Reminders',
@@ -607,6 +617,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       advancedDesc: 'Idle timer, screen limit, demo data, reset, and desktop setup.',
       showAdvanced: 'Show more options',
       hideAdvanced: 'Hide options',
+      desktopAutoStartTitle: 'Windows desktop app',
+      desktopAutoStartLabel: 'Start automatically with PC',
+      desktopAutoStartDesc: 'Opens quietly in the system tray when your computer turns on so tracking starts right away.',
+      desktopIdleActiveNote: 'System-wide idle detection is active across all apps.',
       desktopGuideTitle: 'Packaging as a desktop app (Electron / Tauri)',
       desktopGuideDesc: 'DeskWell isolates storage behind a small adapter and uses timestamp math so it can be wrapped as a native desktop app with minimal changes.',
       desktopPoints: {
@@ -720,6 +734,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       moodTired: 'ক্লান্ত',
       moodTiredHint: 'চাইলে ২ মিনিটের বিরতি বা এক গ্লাস পানি খেয়ে নিন।',
       moodSavedHint: 'আজকের অনুভূতি সেভ হয়েছে।',
+      eyeLoggedToast: 'চোখের বিরতি লগ হয়েছে! চোখের দারুণ যত্ন নিয়েছেন।',
+      pcUptimeLabel: 'পিসি চালু',
+      limitProgressLabel: 'দৈনিক সীমা',
     },
     reminders: {
       title: 'রিমাইন্ডার',
@@ -939,6 +956,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       advancedDesc: 'আইডল টাইমার, স্ক্রিন সীমা, ডেমো ডেটা, রিসেট ও ডেস্কটপ গাইড।',
       showAdvanced: 'আরও অপশন দেখান',
       hideAdvanced: 'লুকিয়ে রাখুন',
+      desktopAutoStartTitle: 'উইন্ডোজ ডেস্কটপ অ্যাপ',
+      desktopAutoStartLabel: 'পিসি চালু হলেই অটো-স্টার্ট করুন',
+      desktopAutoStartDesc: 'কম্পিউটার অন হলেই নিচের সিস্টেম ট্রে-তে নীরবে চালু হবে এবং সাথে সাথে স্ক্রিন-টাইম কাউন্ট শুরু করবে।',
+      desktopIdleActiveNote: 'সিস্টেম-ওয়াইড আইডল ট্র্যাকিং চালু আছে (সব অ্যাপে কাজ করে)।',
       desktopGuideTitle: 'ডেস্কটপ অ্যাপ হিসেবে প্যাকেজিং (Electron / Tauri)',
       desktopGuideDesc: 'ডেস্কওয়েলের স্টোরেজ আলাদা অ্যাডাপ্টারে রাখা হয়েছে এবং সব সময় টাইমস্ট্যাম্প থেকে হিসাব হয়, তাই খুব সহজেই Electron বা Tauri দিয়ে প্যাকেজ করা যাবে।',
       desktopPoints: {

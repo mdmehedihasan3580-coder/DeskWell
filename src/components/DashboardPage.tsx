@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -6,6 +6,7 @@ import {
   Droplets,
   Eye,
   Footprints,
+  Monitor,
   Minus,
   Plus,
   RefreshCw,
@@ -33,7 +34,11 @@ interface DashboardPageProps {
   waterPulseTick: number;
   onLogWater: () => void;
   onDecrementWater: () => void;
+  onSetWaterCount: (count: number) => void;
   onLogStand: () => void;
+  onDecrementStand: () => void;
+  onLogEyeBreak: () => void;
+  onDecrementEyeBreak: () => void;
   onSetMood: (mood: DailyMood) => void;
   onStartBreak: () => void;
   onTriggerReminder: (reminder: Reminder) => void;
@@ -50,7 +55,11 @@ export function DashboardPage({
   waterPulseTick,
   onLogWater,
   onDecrementWater,
+  onSetWaterCount,
   onLogStand,
+  onDecrementStand,
+  onLogEyeBreak,
+  onDecrementEyeBreak,
   onSetMood,
   onStartBreak,
   onTriggerReminder,
@@ -66,6 +75,29 @@ export function DashboardPage({
   const [tipIndex, setTipIndex] = useState<number>(() =>
     Math.floor((Date.now() / 60_000) % HEALTH_TIPS.length)
   );
+  const [pcUptimeSec, setPcUptimeSec] = useState<number | null>(null);
+
+  useEffect(() => {
+    const bridge = window.deskwellDesktop;
+    if (!bridge?.getSystemUptimeSeconds) return;
+    let active = true;
+    const poll = () => {
+      bridge
+        .getSystemUptimeSeconds()
+        .then((sec) => {
+          if (active && typeof sec === 'number' && sec >= 0) {
+            setPcUptimeSec(sec);
+          }
+        })
+        .catch(() => {});
+    };
+    poll();
+    const timer = window.setInterval(poll, 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const hour = new Date(nowTs).getHours();
   const greeting =
@@ -196,6 +228,15 @@ export function DashboardPage({
                     {formatDurationShort(todayStats.breakSeconds, lang, bn)}
                   </strong>
                 </span>
+                {pcUptimeSec !== null && (
+                  <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                    <Monitor className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                    {t.pcUptimeLabel}{' '}
+                    <strong className="font-mono-num font-semibold text-slate-900 dark:text-white">
+                      {formatDurationShort(pcUptimeSec, lang, bn)}
+                    </strong>
+                  </span>
+                )}
               </div>
             </div>
 
@@ -228,6 +269,27 @@ export function DashboardPage({
               style={{ width: `${idleShare}%` }}
             />
           </div>
+
+          {settings.screenLimitEnabled && (
+            <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <span>{t.limitProgressLabel}</span>
+              <span
+                className={`font-mono-num font-medium ${
+                  overLimit ? 'text-amber-600 dark:text-amber-400' : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {formatDurationShort(todayStats.activeSeconds, lang, bn)} /{' '}
+                {formatDigits(settings.dailyScreenLimitHours, lang, bn)}
+                {TRANSLATIONS[lang].settings.hoursUnit} (
+                {formatDigits(
+                  Math.min(999, Math.round((todayStats.activeSeconds / Math.max(1, limitSeconds)) * 100)),
+                  lang,
+                  bn
+                )}
+                %)
+              </span>
+            </div>
+          )}
 
           {/* Mini Live 24-Hour Rhythm Strip (click opens full Timeline) */}
           <button
@@ -460,18 +522,27 @@ export function DashboardPage({
             {formatDigits(todayStats.waterCount * settings.glassSizeMl, lang, bn)} {t.mlUnit}
           </p>
 
-          {/* Interactive mini glass array */}
+          {/* Interactive mini glass array (tap any glass to set exact count, or tap last filled to undo) */}
           <div className="mt-3.5 flex flex-wrap gap-1.5" aria-label={t.tapGlassHint}>
             {Array.from({ length: visualGlasses }).map((_, idx) => {
+              const targetCount = idx + 1;
               const filled = idx < todayStats.waterCount;
+              const handleGlassTap = () => {
+                if (todayStats.waterCount === targetCount) {
+                  onSetWaterCount(idx);
+                } else {
+                  onSetWaterCount(targetCount);
+                }
+              };
               return (
                 <button
                   key={idx}
                   type="button"
-                  onClick={onLogWater}
+                  onClick={handleGlassTap}
                   title={t.tapGlassHint}
-                  aria-label={`${t.drankWater} (${idx + 1}/${waterGoal})`}
-                  className={`h-5 w-3.5 rounded-[3px] border transition-all duration-200 ${
+                  aria-label={`${t.drankWater} (${targetCount}/${waterGoal})`}
+                  aria-pressed={filled}
+                  className={`h-5 w-3.5 rounded-[3px] border transition-all duration-200 hover:scale-105 ${
                     filled
                       ? 'border-blue-600 bg-gradient-to-t from-blue-600 to-sky-400 dark:border-sky-400'
                       : 'border-slate-200 bg-slate-100 hover:border-blue-300 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-blue-700'
@@ -490,8 +561,29 @@ export function DashboardPage({
         <div className="surface-card surface-interactive flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95">
           <div>
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-              <span className="text-sm font-medium">{t.standLabel}</span>
-              <Footprints className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+              <span className="inline-flex items-center gap-1.5 text-sm font-medium">
+                <Footprints className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                <span>{t.standLabel}</span>
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={todayStats.standCount <= 0}
+                  onClick={onDecrementStand}
+                  aria-label="Remove one stand-up"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                >
+                  <Minus className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onLogStand}
+                  aria-label={t.stoodUp}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-teal-200 bg-teal-50 text-teal-700 transition-colors hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-500/20 dark:text-teal-300"
+                >
+                  <Plus className="h-3 w-3" />
+                </button>
+              </div>
             </div>
             <p className="font-mono-num mt-3 text-2xl font-semibold text-slate-900 dark:text-slate-50">
               {formatDigits(todayStats.standCount, lang, bn)}
@@ -515,8 +607,29 @@ export function DashboardPage({
         <div className="surface-card surface-interactive flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95">
           <div>
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-              <span className="text-sm font-medium">{t.eyeLabel}</span>
-              <Eye className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+              <span className="inline-flex items-center gap-1.5 text-sm font-medium">
+                <Eye className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                <span>{t.eyeLabel}</span>
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={todayStats.eyeBreakCount <= 0}
+                  onClick={onDecrementEyeBreak}
+                  aria-label="Remove one eye break"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                >
+                  <Minus className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onLogEyeBreak}
+                  aria-label={t.eyeLabel}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-sky-200 bg-sky-50 text-sky-700 transition-colors hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-500/20 dark:text-sky-300"
+                >
+                  <Plus className="h-3 w-3" />
+                </button>
+              </div>
             </div>
             <p className="font-mono-num mt-3 text-2xl font-semibold text-slate-900 dark:text-slate-50">
               {formatDigits(todayStats.eyeBreakCount, lang, bn)}

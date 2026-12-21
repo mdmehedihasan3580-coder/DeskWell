@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
   BellOff,
@@ -68,8 +68,18 @@ export function Layout({
     day: 'numeric',
   });
 
-  const isDarkActive =
-    typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+  const [isDarkActive, setIsDarkActive] = useState<boolean>(
+    () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => setIsDarkActive(root.classList.contains('dark'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, [settings.theme]);
 
   const scoreRatio = Math.max(0, Math.min(1, todayStats.score / 100));
 
