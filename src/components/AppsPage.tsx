@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Download,
   Eye,
   EyeOff,
+  FileText,
   Laptop,
   Pause,
   Play,
@@ -21,9 +23,16 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { AppSettings, AppUsageSession } from '../types';
-import { getAppColor } from '../utils/appNames';
+import type { AppCategory, AppSettings, AppUsageSession } from '../types';
+import {
+  APP_CATEGORY_LIST,
+  CATEGORY_COLORS,
+  getAppCategory,
+  getAppColor,
+  isProductiveCategory,
+} from '../utils/appNames';
 import { interpolate, TRANSLATIONS } from '../utils/i18n';
+import { exportAppsReportCsv, exportAppsReportHtml, type AppsReportRow } from '../utils/reports';
 import { AppIcon } from './AppIcon';
 import {
   formatClockTimeWithSeconds,
@@ -52,6 +61,8 @@ interface AppsPageProps {
   hasDesktopAppTracker: boolean;
   currentActiveApp: CurrentActiveApp | null;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onSetAppCategory: (appName: string, category: AppCategory) => void;
+  onSetAppDailyLimit: (appName: string, minutes: number | null) => void;
   onAddManual: (input: {
     appName: string;
     windowTitle?: string;
@@ -86,6 +97,8 @@ export function AppsPage({
   hasDesktopAppTracker,
   currentActiveApp,
   onUpdateSettings,
+  onSetAppCategory,
+  onSetAppDailyLimit,
   onAddManual,
   onDeleteSession,
   onClearDay,
@@ -164,6 +177,76 @@ export function AppsPage({
     }
     return Array.from(map.values()).sort((a, b) => b.totalSec - a.totalSec);
   }, [daySessions]);
+
+  const categoryStats = useMemo(() => {
+    const totals: Record<AppCategory, number> = {
+      creative: 0,
+      coding_ai: 0,
+      communication: 0,
+      browser: 0,
+      entertainment: 0,
+      utility: 0,
+    };
+    let productiveSec = 0;
+    for (const item of summaries) {
+      const cat = getAppCategory(item.appName, settings.appCategories);
+      totals[cat] += item.totalSec;
+      if (isProductiveCategory(cat)) productiveSec += item.totalSec;
+    }
+    const productivePct = totalSec > 0 ? Math.round((productiveSec / totalSec) * 100) : 0;
+    const otherSec = Math.max(0, totalSec - productiveSec);
+    return {
+      totals,
+      productiveSec,
+      otherSec,
+      productivePct,
+      otherPct: totalSec > 0 ? 100 - productivePct : 0,
+    };
+  }, [summaries, settings.appCategories, totalSec]);
+
+  const buildReportRows = (): AppsReportRow[] => {
+    const targetSummaries = selectedAppFilter
+      ? summaries.filter((s) => s.appName === selectedAppFilter)
+      : summaries;
+    return targetSummaries.map((item) => {
+      const category = getAppCategory(item.appName, settings.appCategories);
+      return {
+        appName: item.appName,
+        category,
+        categoryLabel: t.categories[category],
+        sessions: daySessions.filter((s) => s.appName === item.appName),
+        totalSec: item.totalSec,
+        limitMinutes: settings.appDailyLimits?.[item.appName],
+      };
+    });
+  };
+
+  const handleExportCsv = () => {
+    exportAppsReportCsv({
+      dateKey: selectedDate,
+      filterApp: selectedAppFilter,
+      rows: buildReportRows(),
+      lang,
+      useBengaliNumerals: bn,
+    });
+  };
+
+  const handleExportHtml = () => {
+    const rows = buildReportRows();
+    const reportTotal = rows.reduce((sum, r) => sum + r.totalSec, 0);
+    const prodSec = rows
+      .filter((r) => isProductiveCategory(r.category))
+      .reduce((sum, r) => sum + r.totalSec, 0);
+    exportAppsReportHtml({
+      dateKey: selectedDate,
+      filterApp: selectedAppFilter,
+      rows,
+      totalSec: reportTotal,
+      productivePct: reportTotal > 0 ? Math.round((prodSec / reportTotal) * 100) : 0,
+      lang,
+      useBengaliNumerals: bn,
+    });
+  };
 
   const topApp = summaries[0] ?? null;
   const longestSession = useMemo<AppUsageSession | null>(() => {
@@ -290,6 +373,27 @@ export function AppsPage({
             >
               {t.today}
             </button>
+          )}
+
+          {daySessions.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{t.exportReportCsv}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportHtml}
+                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                <span>{t.exportReportHtml}</span>
+              </button>
+            </>
           )}
 
           {/* Add manual entry button */}
@@ -566,6 +670,56 @@ export function AppsPage({
         </section>
       ) : (
         <>
+          {/* Focus Ratio & Category Distribution Card */}
+          <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {t.focusRatioTitle}
+              </h2>
+              <div className="font-mono-num flex flex-wrap items-center gap-3 text-xs">
+                <span className="font-semibold text-teal-700 dark:text-teal-300">
+                  {t.productiveLabel}: {formatDigits(categoryStats.productivePct, lang, bn)}% (
+                  {formatDurationShort(categoryStats.productiveSec, lang, bn)})
+                </span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  {t.otherLabel}: {formatDigits(categoryStats.otherPct, lang, bn)}% (
+                  {formatDurationShort(categoryStats.otherSec, lang, bn)})
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+              {APP_CATEGORY_LIST.map((cat) => {
+                const sec = categoryStats.totals[cat];
+                if (sec <= 0 || totalSec <= 0) return null;
+                const widthPct = (sec / totalSec) * 100;
+                return (
+                  <div
+                    key={cat}
+                    style={{ width: `${widthPct}%`, backgroundColor: CATEGORY_COLORS[cat] }}
+                    title={`${t.categories[cat]}: ${formatDurationShort(sec, lang, bn)}`}
+                    className="h-full transition-all duration-300"
+                  />
+                );
+              })}
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+              {APP_CATEGORY_LIST.filter((cat) => categoryStats.totals[cat] > 0).map((cat) => (
+                <span key={cat} className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-2.5 w-2.5 rounded-sm"
+                    style={{ backgroundColor: CATEGORY_COLORS[cat] }}
+                  />
+                  <span>{t.categories[cat]}</span>
+                  <span className="font-mono-num text-slate-400 dark:text-slate-500">
+                    {formatDurationShort(categoryStats.totals[cat], lang, bn)}
+                  </span>
+                </span>
+              ))}
+            </div>
+          </section>
+
           {/* Full-Day App Switch Timeline Strip */}
           <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -661,20 +815,43 @@ export function AppsPage({
                       ? Math.max(4, Math.round((item.totalSec / topApp.totalSec) * 100))
                       : 0;
                   const active = selectedAppFilter === item.appName;
+                  const category = getAppCategory(item.appName, settings.appCategories);
+                  const limitMin = settings.appDailyLimits?.[item.appName];
+                  const hasLimit = typeof limitMin === 'number' && limitMin > 0;
+                  const limitSec = hasLimit ? limitMin * 60 : 0;
+                  const limitPct = hasLimit ? Math.min(100, (item.totalSec / limitSec) * 100) : 0;
+                  const overLimit = hasLimit && item.totalSec >= limitSec;
+                  const nearLimit = hasLimit && !overLimit && item.totalSec >= limitSec * 0.8;
+                  const presetValue = !hasLimit
+                    ? ''
+                    : [30, 60, 120, 180, 240].includes(limitMin)
+                      ? String(limitMin)
+                      : 'custom';
 
                   return (
-                    <button
+                    <div
                       key={item.appName}
-                      type="button"
                       onClick={() =>
                         setSelectedAppFilter((cur) =>
                           cur === item.appName ? null : item.appName
                         )
                       }
-                      className={`block w-full rounded-xl border p-3 text-left transition-all ${
-                        active
-                          ? 'border-teal-500/70 bg-teal-50/60 dark:border-teal-400/50 dark:bg-teal-950/30'
-                          : 'border-slate-100 bg-slate-50/50 hover:border-slate-200 hover:bg-slate-50 dark:border-slate-800/80 dark:bg-slate-900/35 dark:hover:bg-slate-900/70'
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedAppFilter((cur) =>
+                            cur === item.appName ? null : item.appName
+                          );
+                        }
+                      }}
+                      className={`block w-full cursor-pointer rounded-xl border p-3 text-left transition-all ${
+                        overLimit
+                          ? 'border-amber-400/80 bg-amber-50/50 dark:border-amber-500/60 dark:bg-amber-950/20'
+                          : active
+                            ? 'border-teal-500/70 bg-teal-50/60 dark:border-teal-400/50 dark:bg-teal-950/30'
+                            : 'border-slate-100 bg-slate-50/50 hover:border-slate-200 hover:bg-slate-50 dark:border-slate-800/80 dark:bg-slate-900/35 dark:hover:bg-slate-900/70'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -685,9 +862,16 @@ export function AppsPage({
                             size="md"
                           />
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                              {item.appName}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                {item.appName}
+                              </p>
+                              {overLimit && (
+                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">
+                                  {t.limitExceededBadge}
+                                </span>
+                              )}
+                            </div>
                             <p className="font-mono-num mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
                               {t.firstActive}: {formatClockTimeWithSeconds(item.firstStartTs, lang, bn)}{' '}
                               · {t.lastActive}: {formatClockTimeWithSeconds(item.lastEndTs, lang, bn)}{' '}
@@ -709,13 +893,116 @@ export function AppsPage({
                         </div>
                       </div>
 
+                      {/* Share or Daily Limit progress bar */}
                       <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/75 dark:bg-slate-800">
                         <div
-                          style={{ width: `${barPct}%`, backgroundColor: item.color }}
+                          style={{
+                            width: `${hasLimit ? Math.max(3, limitPct) : barPct}%`,
+                            backgroundColor: overLimit
+                              ? '#D97706'
+                              : nearLimit
+                                ? '#F59E0B'
+                                : item.color,
+                          }}
                           className="h-full rounded-full transition-all duration-300"
                         />
                       </div>
-                    </button>
+
+                      {/* Editable Category & Optional Daily Limit ("No limit" supported) */}
+                      <div
+                        className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <label className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: CATEGORY_COLORS[category] }}
+                          />
+                          <select
+                            value={category}
+                            aria-label={`${item.appName} ${t.categoryLabel}`}
+                            onChange={(e) =>
+                              onSetAppCategory(item.appName, e.target.value as AppCategory)
+                            }
+                            className="h-6 rounded-md border border-slate-200 bg-white px-1.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          >
+                            {APP_CATEGORY_LIST.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {t.categories[cat]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <div className="inline-flex flex-wrap items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                          <span>{t.limitLabel}:</span>
+                          <select
+                            value={presetValue}
+                            aria-label={`${item.appName} ${t.limitLabel}`}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '') {
+                                onSetAppDailyLimit(item.appName, null);
+                              } else if (val === 'custom') {
+                                onSetAppDailyLimit(item.appName, hasLimit ? limitMin : 45);
+                              } else {
+                                onSetAppDailyLimit(item.appName, Number(val));
+                              }
+                            }}
+                            className="h-6 rounded-md border border-slate-200 bg-white px-1.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          >
+                            <option value="">{t.noLimit}</option>
+                            <option value="30">{formatDigits(30, lang, bn)} {t.limitMinutesUnit}</option>
+                            <option value="60">{formatDigits(60, lang, bn)} {t.limitMinutesUnit}</option>
+                            <option value="120">{formatDigits(120, lang, bn)} {t.limitMinutesUnit}</option>
+                            <option value="180">{formatDigits(180, lang, bn)} {t.limitMinutesUnit}</option>
+                            <option value="240">{formatDigits(240, lang, bn)} {t.limitMinutesUnit}</option>
+                            <option value="custom">Custom</option>
+                          </select>
+                          {hasLimit && (
+                            <>
+                              <input
+                                type="number"
+                                min={1}
+                                max={1440}
+                                value={limitMin}
+                                aria-label={`${item.appName} ${t.limitCustomPlaceholder}`}
+                                onChange={(e) => {
+                                  const raw = Number(e.target.value);
+                                  if (!e.target.value || raw <= 0) {
+                                    onSetAppDailyLimit(item.appName, null);
+                                  } else {
+                                    onSetAppDailyLimit(item.appName, raw);
+                                  }
+                                }}
+                                className="font-mono-num h-6 w-14 rounded-md border border-slate-200 bg-white px-1.5 text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => onSetAppDailyLimit(item.appName, null)}
+                                title={t.noLimit}
+                                aria-label={t.noLimit}
+                                className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                              <span
+                                className={`font-mono-num text-[10px] font-medium ${
+                                  overLimit
+                                    ? 'text-amber-700 dark:text-amber-300'
+                                    : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                {interpolate(t.limitUsedOf, {
+                                  used: formatDurationShort(item.totalSec, lang, bn),
+                                  limit: formatDurationShort(limitSec, lang, bn),
+                                })}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   );
                 })}
               </div>

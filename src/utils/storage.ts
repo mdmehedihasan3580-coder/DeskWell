@@ -1,8 +1,39 @@
-import type { AppSettings, AppUsageSession, DailyStats, DeskWellData, Reminder, ReminderEvent, Session } from '../types';
+import type {
+  AppCategory,
+  AppSettings,
+  AppUsageSession,
+  DailyStats,
+  DeskWellData,
+  Reminder,
+  ReminderEvent,
+  Session,
+  SessionTag,
+} from '../types';
 import { getLocalDateKey } from './time';
 
 export const SCHEMA_VERSION = 2;
+export const MAX_SESSION_TAGS = 500;
+export const MAX_STORED_APP_ICONS = 100;
 const STORAGE_KEY = 'deskwell_app_data';
+
+export function capAppIconsRecord(
+  icons: Record<string, string>,
+  maxCount: number = MAX_STORED_APP_ICONS
+): Record<string, string> {
+  const entries = Object.entries(icons).filter(
+    ([, v]) => typeof v === 'string' && v.startsWith('data:image/')
+  );
+  if (entries.length <= maxCount) return Object.fromEntries(entries);
+  return Object.fromEntries(entries.slice(-maxCount));
+}
+
+export function capSessionTags(
+  tags: SessionTag[],
+  maxCount: number = MAX_SESSION_TAGS
+): SessionTag[] {
+  if (tags.length <= maxCount) return tags;
+  return [...tags].sort((a, b) => a.startTs - b.startTs).slice(-maxCount);
+}
 
 export function createDefaultSettings(): AppSettings {
   return {
@@ -36,6 +67,12 @@ export function createDefaultSettings(): AppSettings {
     isPaused: false,
     trackAppUsage: true,
     trackWindowTitles: true,
+    nightGuard: {
+      enabled: false,
+      startTime: '23:00',
+      endTime: '06:00',
+      eyeIntervalMinutes: 15,
+    },
   };
 }
 
@@ -132,6 +169,7 @@ export function createInitialData(now: number = Date.now()): DeskWellData {
     sessions: [],
     appSessions: [],
     appIcons: {},
+    sessionTags: [],
     dailyStats: {
       [today]: createEmptyDailyStats(today),
     },
@@ -171,7 +209,60 @@ export function migrateData(raw: unknown): DeskWellData {
       ...base.settings.dnd,
       ...(rawSettings.dnd ?? {}),
     },
+    nightGuard: {
+      enabled: Boolean(rawSettings.nightGuard?.enabled),
+      startTime:
+        typeof rawSettings.nightGuard?.startTime === 'string' &&
+        /^\d{2}:\d{2}$/.test(rawSettings.nightGuard.startTime)
+          ? rawSettings.nightGuard.startTime
+          : '23:00',
+      endTime:
+        typeof rawSettings.nightGuard?.endTime === 'string' &&
+        /^\d{2}:\d{2}$/.test(rawSettings.nightGuard.endTime)
+          ? rawSettings.nightGuard.endTime
+          : '06:00',
+      eyeIntervalMinutes:
+        typeof rawSettings.nightGuard?.eyeIntervalMinutes === 'number'
+          ? Math.max(5, Math.min(60, Math.round(rawSettings.nightGuard.eyeIntervalMinutes)))
+          : 15,
+    },
   };
+
+  // Sparse appCategories: only keep valid string overrides
+  const validCategories = new Set<AppCategory>([
+    'creative',
+    'coding_ai',
+    'communication',
+    'browser',
+    'entertainment',
+    'utility',
+  ]);
+  if (rawSettings.appCategories && typeof rawSettings.appCategories === 'object') {
+    const cleanCats: Record<string, AppCategory> = {};
+    for (const [k, v] of Object.entries(rawSettings.appCategories)) {
+      if (k && typeof v === 'string' && validCategories.has(v as AppCategory)) {
+        cleanCats[k] = v as AppCategory;
+      }
+    }
+    if (Object.keys(cleanCats).length > 0) settings.appCategories = cleanCats;
+    else delete settings.appCategories;
+  } else {
+    delete settings.appCategories;
+  }
+
+  // Sparse appDailyLimits: only keep positive minute limits (no limit = omitted)
+  if (rawSettings.appDailyLimits && typeof rawSettings.appDailyLimits === 'object') {
+    const cleanLimits: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawSettings.appDailyLimits)) {
+      if (k && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        cleanLimits[k] = Math.round(Math.min(1440, v));
+      }
+    }
+    if (Object.keys(cleanLimits).length > 0) settings.appDailyLimits = cleanLimits;
+    else delete settings.appDailyLimits;
+  } else {
+    delete settings.appDailyLimits;
+  }
 
   // Clear expired DND automatically on migration/load
   if (settings.dnd.enabled && settings.dnd.untilTs && settings.dnd.untilTs <= now) {
@@ -239,14 +330,32 @@ export function migrateData(raw: unknown): DeskWellData {
     dailyStats[today] = createEmptyDailyStats(today);
   }
 
-  const appIcons: Record<string, string> = {};
+  const rawIcons: Record<string, string> = {};
   if (parsed.appIcons && typeof parsed.appIcons === 'object') {
     for (const [k, v] of Object.entries(parsed.appIcons)) {
       if (typeof v === 'string' && v.startsWith('data:image/')) {
-        appIcons[k] = v;
+        rawIcons[k] = v;
       }
     }
   }
+  const appIcons = capAppIconsRecord(rawIcons, MAX_STORED_APP_ICONS);
+
+  const sessionTags: SessionTag[] = Array.isArray(parsed.sessionTags)
+    ? capSessionTags(
+        parsed.sessionTags.filter(
+          (tag): tag is SessionTag =>
+            Boolean(tag) &&
+            typeof tag.id === 'string' &&
+            typeof tag.date === 'string' &&
+            typeof tag.startTs === 'number' &&
+            typeof tag.endTs === 'number' &&
+            tag.endTs > tag.startTs &&
+            typeof tag.label === 'string' &&
+            tag.label.trim().length > 0
+        ),
+        MAX_SESSION_TAGS
+      )
+    : [];
 
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -256,6 +365,7 @@ export function migrateData(raw: unknown): DeskWellData {
     sessions,
     appSessions,
     appIcons,
+    sessionTags,
     dailyStats,
     lastTickTs: typeof parsed.lastTickTs === 'number' ? parsed.lastTickTs : now,
   };
@@ -423,6 +533,14 @@ export function mergeDeskWellData(existing: DeskWellData, imported: DeskWellData
     }
   }
 
+  // Deduplicate session tags by id, keeping capped sorted list
+  const tagMap = new Map<string, SessionTag>();
+  for (const tag of existing.sessionTags ?? []) tagMap.set(tag.id, tag);
+  for (const tag of imported.sessionTags ?? []) {
+    if (!tagMap.has(tag.id)) tagMap.set(tag.id, tag);
+  }
+  const sessionTags = capSessionTags(Array.from(tagMap.values()), MAX_SESSION_TAGS);
+
   return {
     ...existing,
     schemaVersion: SCHEMA_VERSION,
@@ -430,7 +548,11 @@ export function mergeDeskWellData(existing: DeskWellData, imported: DeskWellData
     events,
     sessions,
     appSessions,
-    appIcons: { ...(imported.appIcons ?? {}), ...(existing.appIcons ?? {}) },
+    appIcons: capAppIconsRecord(
+      { ...(imported.appIcons ?? {}), ...(existing.appIcons ?? {}) },
+      MAX_STORED_APP_ICONS
+    ),
+    sessionTags,
     dailyStats,
   };
 }

@@ -263,6 +263,13 @@ export function isWithinWorkingHours(ts: number, start: string, end: string): bo
 }
 
 /**
+ * Checks whether a timestamp falls within a local HH:mm–HH:mm window (supports midnight wraparound).
+ */
+export function isWithinTimeWindow(ts: number, startHHMM: string, endHHMM: string): boolean {
+  return isWithinWorkingHours(ts, startHHMM, endHHMM);
+}
+
+/**
  * Returns epoch ms for tomorrow at 00:00:00 local time.
  */
 export function getTomorrowStartTs(now: number = Date.now()): number {

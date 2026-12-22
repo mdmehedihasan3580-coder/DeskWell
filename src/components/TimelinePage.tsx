@@ -2,16 +2,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Download,
+  FileText,
   Hand,
   Maximize2,
   MousePointer2,
+  Tag,
+  Trash2,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { AppSettings, DailyStats, Session, SessionType } from '../types';
+import type { AppSettings, DailyStats, Session, SessionTag, SessionType } from '../types';
 import { calculateLongestActiveStreak } from '../utils/health';
 import { interpolate, TRANSLATIONS } from '../utils/i18n';
+import { exportTimelineSelectionCsv, exportTimelineSelectionHtml } from '../utils/reports';
 import {
   formatClockTime,
   formatClockTimeWithSeconds,
@@ -28,6 +33,9 @@ interface TimelinePageProps {
   settings: AppSettings;
   sessions: Session[];
   dailyStats: Record<string, DailyStats>;
+  sessionTags?: SessionTag[];
+  onAddTag?: (input: { date: string; startTs: number; endTs: number; label: string }) => void;
+  onDeleteTag?: (id: string) => void;
   onLoadDemo: () => void;
 }
 
@@ -88,6 +96,9 @@ export function TimelinePage({
   settings,
   sessions,
   dailyStats,
+  sessionTags = [],
+  onAddTag,
+  onDeleteTag,
   onLoadDemo,
 }: TimelinePageProps) {
   const lang = settings.language;
@@ -99,6 +110,7 @@ export function TimelinePage({
   const [filterType, setFilterType] = useState<'all' | SessionType>('all');
   const [hovered, setHovered] = useState<Session | null>(null);
   const [selectedBarId, setSelectedBarId] = useState<string | null>(null);
+  const [tagDraft, setTagDraft] = useState('');
 
   // Zoom viewport stored as offsets in ms relative to dayStart [0, DAY_MS]
   const [viewRange, setViewRange] = useState<[number, number]>([0, DAY_MS]);
@@ -181,6 +193,14 @@ export function TimelinePage({
         .filter((s) => s.date === selectedDate)
         .sort((a, b) => a.startTs - b.startTs),
     [sessions, selectedDate]
+  );
+
+  const dayTags = useMemo(
+    () =>
+      sessionTags
+        .filter((tag) => tag.date === selectedDate)
+        .sort((a, b) => a.startTs - b.startTs),
+    [sessionTags, selectedDate]
   );
 
   const selectedBar = useMemo(
@@ -797,6 +817,25 @@ export function TimelinePage({
             );
           })}
 
+          {/* Saved Range Tag Pins along the top edge of the track */}
+          {dayTags.map((tag) => {
+            const sOff = tag.startTs - dayStart;
+            const eOff = tag.endTs - dayStart;
+            if (eOff < viewStart || sOff > viewEnd) return null;
+            const visS = Math.max(viewStart, sOff);
+            const visE = Math.min(viewEnd, eOff);
+            const leftPct = ((visS - viewStart) / viewSpan) * 100;
+            const widthPct = Math.max(0.5, ((visE - visS) / viewSpan) * 100);
+            return (
+              <div
+                key={tag.id}
+                title={`${tag.label} (${formatClockTimeWithSeconds(tag.startTs, lang, bn)} – ${formatClockTimeWithSeconds(tag.endTs, lang, bn)})`}
+                style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                className="pointer-events-none absolute top-0 z-10 h-1.5 rounded-b bg-violet-500/85 dark:bg-violet-400/85"
+              />
+            );
+          })}
+
           {/* Visible Session Bars */}
           {visibleSessions.map((s) => {
             const startOffset = s.startTs - dayStart;
@@ -1198,6 +1237,157 @@ export function TimelinePage({
                 {formatDigits(Math.round(selectionStats.offPct), lang, bn)}%)
               </p>
             )}
+          </div>
+
+          {/* Save Range Tag / Note + Export Selection Report */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800/80">
+            {onAddTag && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const label = tagDraft.trim();
+                  if (!label) return;
+                  onAddTag({
+                    date: selectedDate,
+                    startTs: selectionStats.startTs,
+                    endTs: selectionStats.endTs,
+                    label,
+                  });
+                  setTagDraft('');
+                }}
+                className="flex min-w-[240px] flex-1 items-center gap-2"
+              >
+                <Tag className="h-3.5 w-3.5 shrink-0 text-violet-600 dark:text-violet-400" />
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={tagDraft}
+                  onChange={(e) => setTagDraft(e.target.value)}
+                  placeholder={t.tagPlaceholder}
+                  className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+                <button
+                  type="submit"
+                  disabled={!tagDraft.trim()}
+                  className="h-8 whitespace-nowrap rounded-lg bg-violet-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-violet-700 disabled:opacity-40 dark:bg-violet-500 dark:text-slate-950"
+                >
+                  {t.saveTagBtn}
+                </button>
+              </form>
+            )}
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {t.exportLabel}:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const matchingTags = dayTags.filter(
+                    (tag) =>
+                      tag.endTs >= selectionStats.startTs &&
+                      tag.startTs <= selectionStats.endTs
+                  );
+                  exportTimelineSelectionCsv({
+                    dateKey: selectedDate,
+                    startTs: selectionStats.startTs,
+                    endTs: selectionStats.endTs,
+                    totalSec: selectionStats.totalSec,
+                    activeSec: selectionStats.activeSec,
+                    idleSec: selectionStats.idleSec,
+                    breakSec: selectionStats.breakSec,
+                    offSec: selectionStats.offSec,
+                    matchingTags,
+                    lang,
+                    useBengaliNumerals: bn,
+                  });
+                }}
+                className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              >
+                <Download className="h-3 w-3" />
+                <span>{t.exportSelectionCsv}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const matchingTags = dayTags.filter(
+                    (tag) =>
+                      tag.endTs >= selectionStats.startTs &&
+                      tag.startTs <= selectionStats.endTs
+                  );
+                  exportTimelineSelectionHtml({
+                    dateKey: selectedDate,
+                    startTs: selectionStats.startTs,
+                    endTs: selectionStats.endTs,
+                    totalSec: selectionStats.totalSec,
+                    activeSec: selectionStats.activeSec,
+                    idleSec: selectionStats.idleSec,
+                    breakSec: selectionStats.breakSec,
+                    offSec: selectionStats.offSec,
+                    matchingTags,
+                    lang,
+                    useBengaliNumerals: bn,
+                  });
+                }}
+                className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              >
+                <FileText className="h-3 w-3" />
+                <span>{t.exportSelectionHtml}</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Saved Range Tags / Notes for Selected Day */}
+      {dayTags.length > 0 && (
+        <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95">
+          <div className="mb-3 flex items-center gap-2">
+            <Tag className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {t.savedTagsTitle}
+            </h2>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {dayTags.map((tag) => {
+              const sOff = Math.max(0, tag.startTs - dayStart);
+              const eOff = Math.min(DAY_MS, tag.endTs - dayStart);
+              const durSec = Math.max(0, (tag.endTs - tag.startTs) / 1000);
+              return (
+                <div
+                  key={tag.id}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200/80 bg-violet-50/70 px-3 py-1.5 text-xs dark:border-violet-900/60 dark:bg-violet-950/30"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectionRange([sOff, eOff]);
+                      const pad = Math.max(1_000, (eOff - sOff) * 0.15);
+                      setViewRange(clampWindow(sOff - pad, eOff + pad));
+                    }}
+                    className="flex flex-wrap items-center gap-1.5 text-left font-medium text-violet-900 hover:underline dark:text-violet-200"
+                  >
+                    <span className="font-semibold">{tag.label}</span>
+                    <span className="font-mono-num text-[11px] text-violet-700/80 dark:text-violet-300/80">
+                      {formatClockTime(tag.startTs, lang, bn)} –{' '}
+                      {formatClockTime(tag.endTs, lang, bn)} (
+                      {formatDurationShort(durSec, lang, bn)})
+                    </span>
+                  </button>
+                  {onDeleteTag && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteTag(tag.id)}
+                      aria-label={t.deleteTag}
+                      title={t.deleteTag}
+                      className="rounded p-0.5 text-violet-500 hover:bg-violet-200/70 hover:text-rose-700 dark:hover:bg-violet-900/60 dark:hover:text-rose-300"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </section>
       )}

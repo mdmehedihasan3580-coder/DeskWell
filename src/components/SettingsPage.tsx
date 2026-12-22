@@ -1,11 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   ChevronDown,
   Database,
+  Download,
   Laptop,
+  Moon,
   RotateCcw,
   Sparkles,
+  Trash2,
+  Upload,
   Volume2,
 } from 'lucide-react';
 import type { NotifPermission } from '../hooks/useNotifications';
@@ -16,6 +20,8 @@ import {
   playReminderSound,
   playWaterPourSound,
 } from '../utils/sound';
+import { getLocalDateKey } from '../utils/time';
+import { triggerDownload } from '../utils/storage';
 import { ConfirmDialog } from './ConfirmDialog';
 import { StorageLocationControl } from './StorageLocationControl';
 
@@ -23,29 +29,42 @@ interface SettingsPageProps {
   settings: AppSettings;
   permission: NotifPermission;
   usingNativeIdleApi: boolean;
+  nightGuardActiveNow?: boolean;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onRequestPermission: () => Promise<NotifPermission>;
   onSendTestNotification: () => void;
   onLoadDemo: () => void;
   onResetDefaults: () => void;
   onRestartOnboarding: () => void;
+  getBackupJSON: () => string;
+  onImportJson: (jsonText: string, mode?: 'merge' | 'replace') => boolean;
+  onShowToast?: (message: string, tone?: 'teal' | 'blue' | 'neutral') => void;
 }
 
 export function SettingsPage({
   settings,
   permission,
+  nightGuardActiveNow = false,
   onUpdateSettings,
   onRequestPermission,
   onSendTestNotification,
   onLoadDemo,
   onResetDefaults,
   onRestartOnboarding,
+  getBackupJSON,
+  onImportJson,
+  onShowToast,
 }: SettingsPageProps) {
   const lang = settings.language;
   const t = TRANSLATIONS[lang].settings;
   const remT = TRANSLATIONS[lang].reminders;
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [uninstallModalOpen, setUninstallModalOpen] = useState(false);
+  const [backupError, setBackupError] = useState('');
+  const [uninstallError, setUninstallError] = useState('');
+  const [uninstallBusy, setUninstallBusy] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const isDesktopApp = Boolean(
     typeof window !== 'undefined' && window.deskwellDesktop?.isDesktop
   );
@@ -78,6 +97,91 @@ export function SettingsPage({
       setAutoStartEnabled(Boolean(actual));
     } catch {
       setAutoStartEnabled(!next);
+    }
+  };
+
+  const handleKeepForBackup = async (): Promise<boolean> => {
+    setBackupError('');
+    const fileName = `DeskWell-Backup-${getLocalDateKey()}.json`;
+    const json = getBackupJSON();
+    const bridge = typeof window !== 'undefined' ? window.deskwellDesktop : undefined;
+    if (bridge?.saveBackupFile) {
+      try {
+        const res = await bridge.saveBackupFile(json, fileName);
+        if (res.canceled) return false;
+        if (!res.ok) {
+          setBackupError(res.error || 'Could not save backup file.');
+          return false;
+        }
+        onShowToast?.(t.keepBackupSavedToast, 'teal');
+        return true;
+      } catch {
+        setBackupError('Could not save backup file.');
+        return false;
+      }
+    }
+    triggerDownload(fileName, json, 'application/json');
+    onShowToast?.(t.keepBackupSavedToast, 'teal');
+    return true;
+  };
+
+  const handleImportClick = async () => {
+    setBackupError('');
+    const bridge = typeof window !== 'undefined' ? window.deskwellDesktop : undefined;
+    if (bridge?.openBackupFile) {
+      try {
+        const res = await bridge.openBackupFile();
+        if (res.canceled) return;
+        if (!res.ok || !res.content) {
+          setBackupError(t.importDataError);
+          return;
+        }
+        const ok = onImportJson(res.content, 'replace');
+        if (!ok) setBackupError(t.importDataError);
+      } catch {
+        setBackupError(t.importDataError);
+      }
+      return;
+    }
+    importInputRef.current?.click();
+  };
+
+  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBackupError('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      const ok = onImportJson(text, 'replace');
+      if (!ok) setBackupError(t.importDataError);
+    };
+    reader.onerror = () => setBackupError(t.importDataError);
+    reader.readAsText(file, 'utf-8');
+  };
+
+  const handleRunUninstall = async (saveBackupFirst: boolean) => {
+    const bridge = typeof window !== 'undefined' ? window.deskwellDesktop : undefined;
+    if (!bridge?.uninstallApp) return;
+    setUninstallError('');
+    setUninstallBusy(true);
+    try {
+      if (saveBackupFirst) {
+        const saved = await handleKeepForBackup();
+        if (!saved) {
+          setUninstallBusy(false);
+          return;
+        }
+      }
+      const res = await bridge.uninstallApp();
+      if (!res.ok) {
+        setUninstallError(res.error || t.uninstallErrorMsg);
+        setUninstallBusy(false);
+      }
+    } catch {
+      setUninstallError(t.uninstallErrorMsg);
+      setUninstallBusy(false);
     }
   };
 
@@ -467,6 +571,193 @@ export function SettingsPage({
         </section>
       </div>
 
+      {/* 3.25 Night / Eye-Strain Guard */}
+      <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 max-w-xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <Moon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {t.nightGuardTitle}
+              </h2>
+              {nightGuardActiveNow && (
+                <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300">
+                  {t.nightGuardActiveNow}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              {t.nightGuardDesc}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(settings.nightGuard?.enabled)}
+            aria-label={t.nightGuardToggle}
+            onClick={() =>
+              onUpdateSettings({
+                nightGuard: {
+                  enabled: !settings.nightGuard?.enabled,
+                  startTime: settings.nightGuard?.startTime ?? '23:00',
+                  endTime: settings.nightGuard?.endTime ?? '06:00',
+                  eyeIntervalMinutes: settings.nightGuard?.eyeIntervalMinutes ?? 15,
+                },
+              })
+            }
+            className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+              settings.nightGuard?.enabled
+                ? 'bg-indigo-600 dark:bg-indigo-500'
+                : 'bg-slate-300 dark:bg-slate-700'
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                settings.nightGuard?.enabled ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+          <label className="block">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              {t.nightGuardStart}
+            </span>
+            <input
+              type="time"
+              value={settings.nightGuard?.startTime ?? '23:00'}
+              onChange={(e) =>
+                onUpdateSettings({
+                  nightGuard: {
+                    enabled: Boolean(settings.nightGuard?.enabled),
+                    startTime: e.target.value || '23:00',
+                    endTime: settings.nightGuard?.endTime ?? '06:00',
+                    eyeIntervalMinutes: settings.nightGuard?.eyeIntervalMinutes ?? 15,
+                  },
+                })
+              }
+              className="font-mono-num mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              {t.nightGuardEnd}
+            </span>
+            <input
+              type="time"
+              value={settings.nightGuard?.endTime ?? '06:00'}
+              onChange={(e) =>
+                onUpdateSettings({
+                  nightGuard: {
+                    enabled: Boolean(settings.nightGuard?.enabled),
+                    startTime: settings.nightGuard?.startTime ?? '23:00',
+                    endTime: e.target.value || '06:00',
+                    eyeIntervalMinutes: settings.nightGuard?.eyeIntervalMinutes ?? 15,
+                  },
+                })
+              }
+              className="font-mono-num mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              {t.nightGuardEyeInterval}
+            </span>
+            <input
+              type="number"
+              min={5}
+              max={60}
+              value={settings.nightGuard?.eyeIntervalMinutes ?? 15}
+              onChange={(e) =>
+                onUpdateSettings({
+                  nightGuard: {
+                    enabled: Boolean(settings.nightGuard?.enabled),
+                    startTime: settings.nightGuard?.startTime ?? '23:00',
+                    endTime: settings.nightGuard?.endTime ?? '06:00',
+                    eyeIntervalMinutes: Math.max(5, Math.min(60, Number(e.target.value) || 15)),
+                  },
+                })
+              }
+              className="font-mono-num mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+          </label>
+        </div>
+      </section>
+
+      {/* 3.5 Backup, Restore & Uninstall */}
+      <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 max-w-2xl">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              {t.backupSectionTitle}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              {t.backupSectionDesc}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void handleKeepForBackup();
+              }}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>{t.keepBackupBtn}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void handleImportClick();
+              }}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>{t.importDataBtn}</span>
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleImportFileChange}
+              className="hidden"
+            />
+          </div>
+        </div>
+
+        {backupError && (
+          <p className="mt-2.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+            {backupError}
+          </p>
+        )}
+
+        {isDesktopApp && window.deskwellDesktop?.uninstallApp && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-4 dark:border-slate-800/80">
+            <div className="min-w-0 max-w-2xl">
+              <h3 className="text-sm font-semibold text-rose-700 dark:text-rose-400">
+                {t.uninstallSectionTitle}
+              </h3>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                {t.uninstallSectionDesc}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setUninstallError('');
+                setUninstallModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 dark:border-rose-900/70 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-950/70"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>{t.uninstallBtn}</span>
+            </button>
+          </div>
+        )}
+      </section>
+
       {/* 4. Collapsible More Options (keeps everyday view super simple!) */}
       <section className="surface-card overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 dark:border-slate-800/80 dark:bg-[#111A18]/95">
         <button
@@ -717,6 +1008,71 @@ export function SettingsPage({
         }}
         onCancel={() => setResetConfirmOpen(false)}
       />
+
+      {/* Uninstall Confirmation Modal with Keep for Backup Option */}
+      {uninstallModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.uninstallModalTitle}
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-[#111A18]">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50">
+                  {t.uninstallModalTitle}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  {t.uninstallModalBody}
+                </p>
+              </div>
+            </div>
+
+            {uninstallError && (
+              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                {uninstallError}
+              </p>
+            )}
+
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={uninstallBusy}
+                onClick={() => {
+                  void handleRunUninstall(true);
+                }}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-teal-700 disabled:opacity-50 dark:bg-teal-500 dark:text-slate-950"
+              >
+                <Download className="h-4 w-4" />
+                <span>{t.uninstallWithBackupBtn}</span>
+              </button>
+              <button
+                type="button"
+                disabled={uninstallBusy}
+                onClick={() => {
+                  void handleRunUninstall(false);
+                }}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50 dark:border-rose-900/70 dark:bg-rose-950/40 dark:text-rose-300"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>{t.uninstallDeleteAllBtn}</span>
+              </button>
+              <button
+                type="button"
+                disabled={uninstallBusy}
+                onClick={() => setUninstallModalOpen(false)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              >
+                {TRANSLATIONS[lang].common.cancel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

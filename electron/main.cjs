@@ -111,6 +111,8 @@ function normalizeSelectedDataDir(selectedPath) {
 
 let mainWindow = null;
 let popupWindow = null;
+let popupIdleDestroyTimer = null;
+const POPUP_IDLE_DESTROY_MS = 120_000;
 let pendingPopupPayload = null;
 let tray = null;
 let isQuitting = false;
@@ -260,15 +262,32 @@ function computePopupHeight(payload) {
   return height;
 }
 
+function clearPopupIdleDestroyTimer() {
+  if (popupIdleDestroyTimer) {
+    clearTimeout(popupIdleDestroyTimer);
+    popupIdleDestroyTimer = null;
+  }
+}
+
 function hideReminderPopup() {
   pendingPopupPayload = null;
+  clearPopupIdleDestroyTimer();
   if (popupWindow && !popupWindow.isDestroyed()) {
     popupWindow.hide();
+    // Free Chromium renderer RAM when popup stays unused for 2 minutes
+    popupIdleDestroyTimer = setTimeout(() => {
+      popupIdleDestroyTimer = null;
+      if (popupWindow && !popupWindow.isDestroyed() && !popupWindow.isVisible()) {
+        popupWindow.destroy();
+        popupWindow = null;
+      }
+    }, POPUP_IDLE_DESTROY_MS);
   }
 }
 
 function revealPopupWithPayload(payload) {
   if (!popupWindow || popupWindow.isDestroyed() || !payload) return;
+  clearPopupIdleDestroyTimer();
   const width = 436;
   const height = computePopupHeight(payload);
   positionPopupCenter(popupWindow, width, height);
@@ -286,6 +305,7 @@ function revealPopupWithPayload(payload) {
 
 function showReminderPopup(payload) {
   if (!payload || typeof payload !== 'object') return;
+  clearPopupIdleDestroyTimer();
   pendingPopupPayload = payload;
 
   // If the main DeskWell window is already visible & focused, the in-app modal handles it cleanly
@@ -779,13 +799,23 @@ async function resolveExeIconDataUrl(exePath) {
     }
   }
 
+  const setBoundedIconCache = (key, value) => {
+    if (appIconCache.has(key)) appIconCache.delete(key);
+    while (appIconCache.size >= MAX_DISK_ICON_CACHE) {
+      const oldestKey = appIconCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      appIconCache.delete(oldestKey);
+    }
+    appIconCache.set(key, value);
+  };
+
   if (dataUrl) {
-    appIconCache.set(cacheKey, dataUrl);
+    setBoundedIconCache(cacheKey, dataUrl);
     scheduleIconCacheSave();
     return dataUrl;
   }
 
-  appIconCache.set(cacheKey, null);
+  setBoundedIconCache(cacheKey, null);
   return undefined;
 }
 
@@ -947,6 +977,179 @@ function registerIpcHandlers() {
     isQuitting = true;
     app.relaunch();
     app.exit(0);
+  });
+
+  ipcMain.handle('deskwell:save-backup', async (_event, payload) => {
+    try {
+      const content = payload && typeof payload.content === 'string' ? payload.content : '';
+      const rawName =
+        payload && typeof payload.defaultFileName === 'string' && payload.defaultFileName.trim()
+          ? payload.defaultFileName.trim()
+          : 'DeskWell-Backup.json';
+      if (!content) return { ok: false, error: 'Nothing to back up.' };
+
+      const parentWin = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+      const result = await dialog.showSaveDialog(parentWin, {
+        title: 'Save DeskWell Backup',
+        defaultPath: path.join(app.getPath('documents'), rawName),
+        filters: [{ name: 'DeskWell Backup (JSON)', extensions: ['json'] }],
+      });
+      if (result.canceled || !result.filePath) {
+        return { ok: false, canceled: true };
+      }
+
+      fs.mkdirSync(path.dirname(result.filePath), { recursive: true });
+      fs.writeFileSync(result.filePath, content, 'utf8');
+      return { ok: true, filePath: result.filePath };
+    } catch {
+      return { ok: false, error: 'Could not save backup file.' };
+    }
+  });
+
+  ipcMain.handle('deskwell:open-backup', async () => {
+    try {
+      const parentWin = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+      const result = await dialog.showOpenDialog(parentWin, {
+        title: 'Import DeskWell Backup',
+        defaultPath: app.getPath('documents'),
+        properties: ['openFile'],
+        filters: [{ name: 'DeskWell Backup (JSON)', extensions: ['json'] }],
+      });
+      if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+        return { ok: false, canceled: true };
+      }
+
+      const filePath = result.filePaths[0];
+      const content = fs.readFileSync(filePath, 'utf8');
+      return { ok: true, filePath, content };
+    } catch {
+      return { ok: false, error: 'Could not read backup file.' };
+    }
+  });
+
+  function findWindowsUninstaller() {
+    if (process.platform !== 'win32') return null;
+    const exeDir = path.dirname(process.execPath);
+    const candidates = [
+      path.join(exeDir, 'Uninstall DeskWell.exe'),
+      path.join(exeDir, 'uninstall.exe'),
+    ];
+    return candidates.find((p) => fs.existsSync(p)) || null;
+  }
+
+  function buildPortableCleanupCommand(targetDataDir, portableExePath) {
+    const safeDir = String(targetDataDir || '').replace(/'/g, "''");
+    const safeExe = String(portableExePath || '').replace(/'/g, "''");
+    return `
+$ErrorActionPreference = 'SilentlyContinue'
+Start-Sleep -Seconds 2
+$entries = @('Local Storage','Session Storage','Cache','Code Cache','GPUCache','DawnCache','DawnGraphiteCache','DawnWebGPUCache','Network','Shared Dictionary','blob_storage','cache','WebStorage','Service Worker','IndexedDB','Dictionaries','Crashpad','Preferences','Local State','Cookies','Cookies-journal','TransportSecurity','Trust Tokens','Trust Tokens-journal','lockfile','app-icons-cache.json','autostart-initialized.json','storage-location.json')
+function Clean-Dir($d) {
+  if ([string]::IsNullOrWhiteSpace($d) -or -not (Test-Path -LiteralPath $d)) { return }
+  $r = [System.IO.Path]::GetFullPath($d)
+  $rt = [System.IO.Path]::GetPathRoot($r)
+  if ($r.TrimEnd('\\') -eq $rt.TrimEnd('\\')) { return }
+  foreach ($e in $entries) {
+    $p = Join-Path $r $e
+    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
+  }
+  $rem = Get-ChildItem -LiteralPath $r -Force -ErrorAction SilentlyContinue
+  if (-not $rem -or $rem.Count -eq 0) { Remove-Item -LiteralPath $r -Force -ErrorAction SilentlyContinue }
+}
+Clean-Dir '${safeDir}'
+foreach ($a in @("$env:APPDATA\\DeskWell", "$env:APPDATA\\deskwell", "$env:LOCALAPPDATA\\DeskWell", "$env:LOCALAPPDATA\\deskwell", "$env:LOCALAPPDATA\\deskwell-updater")) {
+  if (Test-Path -LiteralPath $a) { Remove-Item -LiteralPath $a -Recurse -Force -ErrorAction SilentlyContinue }
+}
+foreach ($n in @('DeskWell','electron.app.DeskWell','com.deskwell.app')) {
+  Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name $n -ErrorAction SilentlyContinue
+}
+if ('${safeExe}' -and (Test-Path -LiteralPath '${safeExe}')) {
+  Remove-Item -LiteralPath '${safeExe}' -Force -ErrorAction SilentlyContinue
+}
+`;
+  }
+
+  ipcMain.handle('deskwell:get-uninstall-info', () => {
+    const uninstallerPath = findWindowsUninstaller();
+    const isPortable = Boolean(
+      process.platform === 'win32' && app.isPackaged && !uninstallerPath
+    );
+    return {
+      isWindows: process.platform === 'win32',
+      isPackaged: app.isPackaged,
+      hasUninstaller: Boolean(uninstallerPath),
+      isPortable,
+      dataDir: pendingStorageDir || activeDataDir,
+      defaultDataDir: DEFAULT_USER_DATA_DIR,
+    };
+  });
+
+  ipcMain.handle('deskwell:uninstall-app', () => {
+    try {
+      if (process.platform !== 'win32') {
+        return { ok: false, error: 'In-app uninstall is supported on Windows desktop builds.' };
+      }
+
+      // Stop auto-start & prevent late icon-cache writes
+      setAutoStartEnabled(false);
+      if (iconCacheSaveTimer) {
+        clearTimeout(iconCacheSaveTimer);
+        iconCacheSaveTimer = null;
+      }
+
+      const dataToClean = pendingStorageDir || activeDataDir;
+      const uninstallerPath = findWindowsUninstaller();
+
+      if (uninstallerPath) {
+        // Save temp metadata so NSIS cleanup-data.ps1 always knows the custom drive folder
+        try {
+          const tempMeta = path.join(os.tmpdir(), 'deskwell-uninstall-meta.json');
+          fs.writeFileSync(
+            tempMeta,
+            JSON.stringify({ dataDir: dataToClean, defaultDataDir: DEFAULT_USER_DATA_DIR }),
+            'utf8'
+          );
+        } catch {
+          // Non-fatal; script also reads AppData pointer file
+        }
+
+        const child = spawn(uninstallerPath, [], {
+          detached: true,
+          stdio: 'ignore',
+        });
+        child.unref();
+
+        isQuitting = true;
+        setTimeout(() => {
+          stopWindowsTracker();
+          app.exit(0);
+        }, 250);
+        return { ok: true, mode: 'installer' };
+      }
+
+      if (app.isPackaged) {
+        const portableExe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+        const psScript = buildPortableCleanupCommand(dataToClean, portableExe);
+        const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+        const child = spawn(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+          { detached: true, windowsHide: true, stdio: 'ignore' }
+        );
+        child.unref();
+
+        isQuitting = true;
+        setTimeout(() => {
+          stopWindowsTracker();
+          app.exit(0);
+        }, 250);
+        return { ok: true, mode: 'portable' };
+      }
+
+      return { ok: false, error: 'Uninstall is only available in the installed or portable DeskWell app.' };
+    } catch {
+      return { ok: false, error: 'Could not launch uninstaller.' };
+    }
   });
 
   ipcMain.on('deskwell:show-reminder-popup', (_event, payload) => {

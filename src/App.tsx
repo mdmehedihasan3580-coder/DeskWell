@@ -137,6 +137,7 @@ export default function App() {
             reminders={dw.data.reminders}
             nowTs={dw.nowTs}
             inWorkingHoursNow={dw.inWorkingHoursNow}
+            nightGuardActiveNow={dw.nightGuardActiveNow}
             waterPulseTick={dw.waterPulseTick}
             onLogWater={dw.quickLogWater}
             onDecrementWater={dw.decrementWater}
@@ -179,6 +180,9 @@ export default function App() {
               settings={settings}
               sessions={dw.data.sessions}
               dailyStats={dw.data.dailyStats}
+              sessionTags={dw.data.sessionTags ?? []}
+              onAddTag={dw.addSessionTag}
+              onDeleteTag={dw.deleteSessionTag}
               onLoadDemo={dw.loadDemoData}
             />
           )}
@@ -192,6 +196,8 @@ export default function App() {
               hasDesktopAppTracker={dw.hasDesktopAppTracker}
               currentActiveApp={dw.currentActiveApp}
               onUpdateSettings={dw.updateSettings}
+              onSetAppCategory={dw.setAppCategory}
+              onSetAppDailyLimit={dw.setAppDailyLimit}
               onAddManual={dw.addManualAppSession}
               onDeleteSession={dw.deleteAppSession}
               onClearDay={dw.clearAppSessionsForDate}
@@ -204,6 +210,7 @@ export default function App() {
               settings={settings}
               dailyStats={dw.data.dailyStats}
               sessions={dw.data.sessions}
+              appSessions={dw.data.appSessions ?? []}
               onExportCsv={dw.exportCSV}
               onExportJson={dw.exportJSON}
               onImportJson={dw.importJSON}
@@ -217,12 +224,16 @@ export default function App() {
               settings={settings}
               permission={dw.notifications.permission}
               usingNativeIdleApi={dw.usingNativeApi}
+              nightGuardActiveNow={dw.nightGuardActiveNow}
               onUpdateSettings={dw.updateSettings}
               onRequestPermission={dw.notifications.requestPermission}
               onSendTestNotification={handleTestNotification}
               onLoadDemo={dw.loadDemoData}
               onResetDefaults={dw.resetDefaults}
               onRestartOnboarding={() => dw.updateSettings({ onboardingCompleted: false })}
+              getBackupJSON={dw.getBackupJSON}
+              onImportJson={dw.importJSON}
+              onShowToast={dw.pushToast}
             />
           )}
         </Suspense>
@@ -250,6 +261,7 @@ export default function App() {
             onUpdateSettings={dw.updateSettings}
             onToggleReminder={(id, enabled) => dw.updateReminder(id, { enabled })}
             onRequestPermission={dw.notifications.requestPermission}
+            onImportBackup={(jsonText) => dw.importJSON(jsonText, 'replace')}
             onComplete={() => {
               dw.updateSettings({ onboardingCompleted: true });
               dw.pushToast(TRANSLATIONS[settings.language].onboarding.welcomeToast, 'teal');

@@ -51,6 +51,8 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: DeskWell
   runAfterFinish: true
+  deleteAppDataOnUninstall: true
+  include: build/installer.nsh
 
 portable:
   artifactName: DeskWell-Portable-${version}.${ext}

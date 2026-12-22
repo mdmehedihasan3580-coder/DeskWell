@@ -18,14 +18,14 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { AppSettings, DailyStats, Session } from '../types';
+import type { AppSettings, AppUsageSession, DailyStats, Session } from '../types';
 import {
   calculateStreak,
   computeWeeklyInsights,
   evaluateBadges,
 } from '../utils/health';
 import { interpolate, TRANSLATIONS } from '../utils/i18n';
-import { formatDigits, formatFriendlyDate, getLastNDates } from '../utils/time';
+import { formatDigits, formatDurationShort, formatFriendlyDate, getLastNDates, shiftDateKey } from '../utils/time';
 import { downloadWeeklySummaryCard } from '../utils/weeklyCard';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -33,6 +33,7 @@ interface HistoryPageProps {
   settings: AppSettings;
   dailyStats: Record<string, DailyStats>;
   sessions: Session[];
+  appSessions?: AppUsageSession[];
   onExportCsv: () => void;
   onExportJson: () => void;
   onImportJson: (jsonText: string, mode?: 'merge' | 'replace') => boolean;
@@ -44,6 +45,7 @@ export function HistoryPage({
   settings,
   dailyStats,
   sessions,
+  appSessions = [],
   onExportCsv,
   onExportJson,
   onImportJson,
@@ -122,6 +124,70 @@ export function HistoryPage({
   );
 
   const insights = useMemo(() => computeWeeklyInsights(dailyStats), [dailyStats]);
+
+  const weekComparison = useMemo(() => {
+    const thisWeekDates = getLastNDates(7);
+    const lastWeekEnd = shiftDateKey(thisWeekDates[0], -1);
+    const lastWeekDates = getLastNDates(7, lastWeekEnd);
+    const thisSet = new Set(thisWeekDates);
+    const lastSet = new Set(lastWeekDates);
+
+    const agg = (dates: string[]) => {
+      let activeSec = 0;
+      let water = 0;
+      let stands = 0;
+      let eye = 0;
+      let scoreSum = 0;
+      let scoreDays = 0;
+      for (const d of dates) {
+        const s = dailyStats[d];
+        if (!s) continue;
+        activeSec += s.activeSeconds;
+        water += s.waterCount;
+        stands += s.standCount;
+        eye += s.eyeBreakCount;
+        if (s.activeSeconds > 0 || s.waterCount > 0 || s.standCount > 0 || s.eyeBreakCount > 0) {
+          scoreSum += s.score;
+          scoreDays += 1;
+        }
+      }
+      return {
+        activeSec,
+        water,
+        stands,
+        eye,
+        avgScore: scoreDays > 0 ? Math.round(scoreSum / scoreDays) : 0,
+      };
+    };
+
+    const cur = agg(thisWeekDates);
+    const prev = agg(lastWeekDates);
+
+    const appDeltaMap = new Map<string, { appName: string; curSec: number; prevSec: number }>();
+    for (const s of appSessions) {
+      const durSec = Math.max(0, (s.endTs - s.startTs) / 1000);
+      if (durSec <= 0) continue;
+      if (thisSet.has(s.date)) {
+        const entry = appDeltaMap.get(s.appName) ?? { appName: s.appName, curSec: 0, prevSec: 0 };
+        entry.curSec += durSec;
+        appDeltaMap.set(s.appName, entry);
+      } else if (lastSet.has(s.date)) {
+        const entry = appDeltaMap.get(s.appName) ?? { appName: s.appName, curSec: 0, prevSec: 0 };
+        entry.prevSec += durSec;
+        appDeltaMap.set(s.appName, entry);
+      }
+    }
+
+    const topAppChanges = Array.from(appDeltaMap.values())
+      .map((entry) => ({
+        ...entry,
+        deltaSec: entry.curSec - entry.prevSec,
+      }))
+      .sort((a, b) => Math.abs(b.deltaSec) - Math.abs(a.deltaSec))
+      .slice(0, 4);
+
+    return { cur, prev, topAppChanges };
+  }, [dailyStats, appSessions]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -264,6 +330,152 @@ export function HistoryPage({
               </p>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* This Week vs Last Week Comparison Card */}
+      <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            {t.compareTitle}
+          </h2>
+          <div className="flex items-center gap-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-teal-600 dark:bg-teal-400" />
+              {t.compareThisWeek}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-slate-300 dark:bg-slate-600" />
+              {t.compareLastWeek}
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+          {[
+            {
+              key: 'active',
+              label: t.compareActiveTime,
+              cur: formatDurationShort(weekComparison.cur.activeSec, lang, bn),
+              prev: formatDurationShort(weekComparison.prev.activeSec, lang, bn),
+              delta: weekComparison.cur.activeSec - weekComparison.prev.activeSec,
+              deltaText: formatDurationShort(
+                Math.abs(weekComparison.cur.activeSec - weekComparison.prev.activeSec),
+                lang,
+                bn
+              ),
+              higherIsBetter: false,
+            },
+            {
+              key: 'water',
+              label: t.compareWater,
+              cur: formatDigits(weekComparison.cur.water, lang, bn),
+              prev: formatDigits(weekComparison.prev.water, lang, bn),
+              delta: weekComparison.cur.water - weekComparison.prev.water,
+              deltaText: formatDigits(Math.abs(weekComparison.cur.water - weekComparison.prev.water), lang, bn),
+              higherIsBetter: true,
+            },
+            {
+              key: 'stands',
+              label: t.compareStands,
+              cur: formatDigits(weekComparison.cur.stands, lang, bn),
+              prev: formatDigits(weekComparison.prev.stands, lang, bn),
+              delta: weekComparison.cur.stands - weekComparison.prev.stands,
+              deltaText: formatDigits(Math.abs(weekComparison.cur.stands - weekComparison.prev.stands), lang, bn),
+              higherIsBetter: true,
+            },
+            {
+              key: 'eye',
+              label: t.compareEyeBreaks,
+              cur: formatDigits(weekComparison.cur.eye, lang, bn),
+              prev: formatDigits(weekComparison.prev.eye, lang, bn),
+              delta: weekComparison.cur.eye - weekComparison.prev.eye,
+              deltaText: formatDigits(Math.abs(weekComparison.cur.eye - weekComparison.prev.eye), lang, bn),
+              higherIsBetter: true,
+            },
+            {
+              key: 'score',
+              label: t.compareScore,
+              cur: formatDigits(weekComparison.cur.avgScore, lang, bn),
+              prev: formatDigits(weekComparison.prev.avgScore, lang, bn),
+              delta: weekComparison.cur.avgScore - weekComparison.prev.avgScore,
+              deltaText: formatDigits(Math.abs(weekComparison.cur.avgScore - weekComparison.prev.avgScore), lang, bn),
+              higherIsBetter: true,
+            },
+          ].map((m) => {
+            const isPositive = m.delta > 0;
+            const isGood = m.delta === 0 ? null : m.higherIsBetter ? m.delta > 0 : m.delta < 0;
+            return (
+              <div
+                key={m.key}
+                className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800/80 dark:bg-slate-900/45"
+              >
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  {m.label}
+                </p>
+                <p className="font-mono-num mt-1.5 text-lg font-semibold text-slate-900 dark:text-slate-50">
+                  {m.cur}
+                </p>
+                <div className="font-mono-num mt-1 flex items-center justify-between gap-1 text-[11px]">
+                  <span className="text-slate-400 dark:text-slate-500">
+                    {t.compareLastWeek}: {m.prev}
+                  </span>
+                  {m.delta !== 0 && (
+                    <span
+                      className={`font-semibold ${
+                        isGood
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-amber-700 dark:text-amber-400'
+                      }`}
+                    >
+                      {isPositive ? '↑' : '↓'} {m.deltaText}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Top Changed Apps Across the Two Weeks */}
+        <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800/80">
+          <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+            {t.compareTopAppsTitle}
+          </p>
+          {weekComparison.topAppChanges.length === 0 ? (
+            <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
+              {t.compareNoApps}
+            </p>
+          ) : (
+            <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {weekComparison.topAppChanges.map((item) => {
+                const up = item.deltaSec >= 0;
+                return (
+                  <div
+                    key={item.appName}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-2 text-xs dark:border-slate-800/70 dark:bg-slate-900/35"
+                  >
+                    <span className="truncate font-medium text-slate-800 dark:text-slate-100">
+                      {item.appName}
+                    </span>
+                    <span className="font-mono-num shrink-0 text-slate-500 dark:text-slate-400">
+                      {formatDurationShort(item.curSec, lang, bn)} vs{' '}
+                      {formatDurationShort(item.prevSec, lang, bn)}{' '}
+                      <strong
+                        className={
+                          up
+                            ? 'text-teal-700 dark:text-teal-300'
+                            : 'text-slate-600 dark:text-slate-300'
+                        }
+                      >
+                        ({up ? '↑' : '↓'} {formatDurationShort(Math.abs(item.deltaSec), lang, bn)})
+                      </strong>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 

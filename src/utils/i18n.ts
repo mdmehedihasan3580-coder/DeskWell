@@ -85,6 +85,7 @@ export interface Translations {
     focusBreakBtn: string;
     focusMinutesShort: string;
     waterGoalHitToast: string;
+    nightGuardActiveBadge: string;
     standGoalHitToast: string;
     eyeGoalHitToast: string;
     quickEyeBreakLabel: string;
@@ -217,6 +218,13 @@ export interface Translations {
     selectionSegments: string;
     selectionZoomBtn: string;
     selectionClearBtn: string;
+    tagPlaceholder: string;
+    saveTagBtn: string;
+    savedTagsTitle: string;
+    deleteTag: string;
+    exportSelectionCsv: string;
+    exportSelectionHtml: string;
+    exportLabel: string;
   };
   apps: {
     title: string;
@@ -268,6 +276,27 @@ export interface Translations {
     clearDayConfirm: string;
     deleteSession: string;
     ofDay: string;
+    focusRatioTitle: string;
+    productiveLabel: string;
+    otherLabel: string;
+    categoryLabel: string;
+    categories: {
+      creative: string;
+      coding_ai: string;
+      communication: string;
+      browser: string;
+      entertainment: string;
+      utility: string;
+    };
+    limitLabel: string;
+    noLimit: string;
+    limitMinutesUnit: string;
+    limitExceededBadge: string;
+    limitReachedToast: string;
+    limitUsedOf: string;
+    limitCustomPlaceholder: string;
+    exportReportCsv: string;
+    exportReportHtml: string;
   };
   history: {
     title: string;
@@ -312,6 +341,16 @@ export interface Translations {
     idleHours: string;
     glasses: string;
     standUps: string;
+    compareTitle: string;
+    compareThisWeek: string;
+    compareLastWeek: string;
+    compareActiveTime: string;
+    compareWater: string;
+    compareStands: string;
+    compareEyeBreaks: string;
+    compareScore: string;
+    compareTopAppsTitle: string;
+    compareNoApps: string;
     badges: {
       water_streak_7: { title: string; desc: string };
       stand_streak_5: { title: string; desc: string };
@@ -390,6 +429,28 @@ export interface Translations {
       autostartTitle: string;
       autostartDesc: string;
     };
+    backupSectionTitle: string;
+    backupSectionDesc: string;
+    keepBackupBtn: string;
+    keepBackupSavedToast: string;
+    importDataBtn: string;
+    importDataDesc: string;
+    importDataError: string;
+    uninstallSectionTitle: string;
+    uninstallSectionDesc: string;
+    uninstallBtn: string;
+    uninstallModalTitle: string;
+    uninstallModalBody: string;
+    uninstallWithBackupBtn: string;
+    uninstallDeleteAllBtn: string;
+    uninstallErrorMsg: string;
+    nightGuardTitle: string;
+    nightGuardDesc: string;
+    nightGuardToggle: string;
+    nightGuardStart: string;
+    nightGuardEnd: string;
+    nightGuardEyeInterval: string;
+    nightGuardActiveNow: string;
   };
   onboarding: {
     stepOf: string;
@@ -400,6 +461,8 @@ export interface Translations {
     welcomeHighlight2: string;
     welcomeHighlight3: string;
     welcomeToast: string;
+    importBackupHint: string;
+    importBackupBtn: string;
     chooseLangLabel: string;
     storageTitle: string;
     storageDesc: string;
@@ -524,6 +587,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       focusBreakBtn: 'Start 5m break',
       focusMinutesShort: 'm',
       waterGoalHitToast: 'Daily water goal reached! Amazing consistency.',
+      nightGuardActiveBadge: 'Night eye-guard active',
       standGoalHitToast: 'Daily stand-up goal reached! Keep feeling energized.',
       eyeGoalHitToast: 'Daily eye-rest goal reached! Your eyes thank you.',
       quickEyeBreakLabel: 'Start 20s eye rest',
@@ -656,6 +720,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       selectionSegments: '{n} sessions',
       selectionZoomBtn: 'Zoom to selection',
       selectionClearBtn: 'Clear',
+      tagPlaceholder: 'Add note (e.g. Client Edit, Thumbnail)…',
+      saveTagBtn: 'Save tag',
+      savedTagsTitle: 'Saved tags & notes',
+      deleteTag: 'Delete tag',
+      exportSelectionCsv: 'CSV',
+      exportSelectionHtml: 'Printable report',
+      exportLabel: 'Export',
     },
     apps: {
       title: 'App usage',
@@ -707,6 +778,27 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       clearDayConfirm: 'Clear app logs for this day?',
       deleteSession: 'Delete session',
       ofDay: 'of active time',
+      focusRatioTitle: 'Focus ratio',
+      productiveLabel: 'Productive (Creative & Coding/AI)',
+      otherLabel: 'Other / Entertainment',
+      categoryLabel: 'Category',
+      categories: {
+        creative: 'Creative',
+        coding_ai: 'Coding & AI',
+        communication: 'Communication',
+        browser: 'Browser',
+        entertainment: 'Entertainment',
+        utility: 'Utility',
+      },
+      limitLabel: 'Daily limit',
+      noLimit: 'No limit',
+      limitMinutesUnit: 'min',
+      limitExceededBadge: 'Limit reached',
+      limitReachedToast: '{app} reached your daily limit ({m} min).',
+      limitUsedOf: '{used} / {limit}',
+      limitCustomPlaceholder: 'Min',
+      exportReportCsv: 'Export CSV',
+      exportReportHtml: 'Work report (HTML)',
     },
     history: {
       title: 'History & insights',
@@ -751,6 +843,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       idleHours: 'Idle',
       glasses: 'Glasses',
       standUps: 'Stand-ups',
+      compareTitle: 'This week vs last week',
+      compareThisWeek: 'This week',
+      compareLastWeek: 'Last week',
+      compareActiveTime: 'Active time',
+      compareWater: 'Water glasses',
+      compareStands: 'Stand-ups',
+      compareEyeBreaks: 'Eye breaks',
+      compareScore: 'Avg score',
+      compareTopAppsTitle: 'Biggest app usage changes',
+      compareNoApps: 'Track apps on Desktop to compare weekly app shifts.',
       badges: {
         water_streak_7: {
           title: '7-day water streak',
@@ -847,6 +949,28 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         autostartTitle: '4. Auto-start on boot',
         autostartDesc: 'Use app.setLoginItemSettings() in Electron or tauri-plugin-autostart to start DeskWell automatically on sign-in.',
       },
+      backupSectionTitle: 'Backup & Restore',
+      backupSectionDesc: 'Save a single backup file anywhere on your PC before updating or uninstalling. Import it anytime in a newer version to restore all your data.',
+      keepBackupBtn: 'Keep for backup',
+      keepBackupSavedToast: 'Backup file saved successfully.',
+      importDataBtn: 'Import data',
+      importDataDesc: 'Restore settings, history, reminders, and app usage from a saved backup file.',
+      importDataError: 'Could not read this backup file. Please select a valid DeskWell JSON backup.',
+      uninstallSectionTitle: 'Uninstall DeskWell',
+      uninstallSectionDesc: 'Removes DeskWell along with all related app data, cache, custom-drive files, and auto-start entries so nothing is left behind.',
+      uninstallBtn: 'Uninstall DeskWell',
+      uninstallModalTitle: 'Uninstall DeskWell & remove all data?',
+      uninstallModalBody: 'Uninstalling will permanently delete all DeskWell data, cache, and leftover files from your PC. You can save a backup file first and import it in a future version.',
+      uninstallWithBackupBtn: 'Keep for backup & Uninstall',
+      uninstallDeleteAllBtn: 'Delete all data & Uninstall',
+      uninstallErrorMsg: 'Could not start the uninstaller. Please close any background instances and try again.',
+      nightGuardTitle: 'Night eye-strain guard',
+      nightGuardDesc: 'Automatically shortens your eye-rest reminder interval during late-night hours.',
+      nightGuardToggle: 'Enable night guard',
+      nightGuardStart: 'Start time',
+      nightGuardEnd: 'End time',
+      nightGuardEyeInterval: 'Eye reminder every (min)',
+      nightGuardActiveNow: 'Active now',
     },
     onboarding: {
       stepOf: 'Step {step} of {total}',
@@ -857,6 +981,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       welcomeHighlight2: 'Automatic active-app tracking with real desktop icons.',
       welcomeHighlight3: 'Save data & cache on any drive you prefer (D:, E:, etc.).',
       welcomeToast: 'Welcome to DeskWell! Your workspace is ready.',
+      importBackupHint: 'Upgrading or returning from an earlier version?',
+      importBackupBtn: 'Import backup data',
       chooseLangLabel: 'Choose your language',
       storageTitle: 'Data & cache storage',
       storageDesc: 'Prefer not to fill up your C: drive? Pick any folder or drive where DeskWell will store your history, icon cache, and app data.',
@@ -979,6 +1105,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       focusBreakBtn: '৫ মিনিটের বিরতি নিন',
       focusMinutesShort: 'মি.',
       waterGoalHitToast: 'আজকের পানির লক্ষ্য পূরণ হয়েছে! দারুণ কাজ।',
+      nightGuardActiveBadge: 'নাইট আই-গার্ড চালু আছে',
       standGoalHitToast: 'আজকের উঠে দাঁড়ানোর লক্ষ্য পূরণ হয়েছে!',
       eyeGoalHitToast: 'আজকের চোখের বিশ্রামের লক্ষ্য পূরণ হয়েছে!',
       quickEyeBreakLabel: '২০ সে. চোখের বিশ্রাম',
@@ -1111,6 +1238,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       selectionSegments: '{n}টি সেশন',
       selectionZoomBtn: 'সিলেকশনে জুম করুন',
       selectionClearBtn: 'ক্লিয়ার',
+      tagPlaceholder: 'নোট লিখুন (যেমন: Client Edit, Thumbnail)…',
+      saveTagBtn: 'ট্যাগ সেভ করুন',
+      savedTagsTitle: 'সংরক্ষিত ট্যাগ ও নোট',
+      deleteTag: 'ট্যাগ মুছুন',
+      exportSelectionCsv: 'CSV',
+      exportSelectionHtml: 'প্রিন্ট রিপোর্ট',
+      exportLabel: 'এক্সপোর্ট',
     },
     apps: {
       title: 'অ্যাপ ব্যবহার',
@@ -1162,6 +1296,27 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       clearDayConfirm: 'এই দিনের সব অ্যাপ লগ মুছে ফেলবেন?',
       deleteSession: 'সেশন মুছুন',
       ofDay: 'মোট সময়ের',
+      focusRatioTitle: 'ফোকাস রেশিও',
+      productiveLabel: 'প্রোডাক্টিভ (ক্রিয়েটিভ ও কোডিং/AI)',
+      otherLabel: 'অন্যান্য / বিনোদন',
+      categoryLabel: 'ক্যাটাগরি',
+      categories: {
+        creative: 'ক্রিয়েটিভ',
+        coding_ai: 'কোডিং ও AI',
+        communication: 'যোগাযোগ',
+        browser: 'ব্রাউজার',
+        entertainment: 'বিনোদন',
+        utility: 'ইউটিলিটি',
+      },
+      limitLabel: 'দৈনিক সীমা',
+      noLimit: 'কোনো লিমিট নেই',
+      limitMinutesUnit: 'মিনিট',
+      limitExceededBadge: 'সীমা শেষ',
+      limitReachedToast: '{app} আজকের নির্ধারিত সীমা ({m} মিনিট) পার করেছে।',
+      limitUsedOf: '{used} / {limit}',
+      limitCustomPlaceholder: 'মিনিট',
+      exportReportCsv: 'CSV এক্সপোর্ট',
+      exportReportHtml: 'কাজের রিপোর্ট (HTML)',
     },
     history: {
       title: 'ইতিহাস ও বিশ্লেষণ',
@@ -1206,6 +1361,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       idleHours: 'নিষ্ক্রিয়',
       glasses: 'গ্লাস',
       standUps: 'উঠে দাঁড়ানো',
+      compareTitle: 'এই সপ্তাহ বনাম গত সপ্তাহ',
+      compareThisWeek: 'এই সপ্তাহ',
+      compareLastWeek: 'গত সপ্তাহ',
+      compareActiveTime: 'অ্যাক্টিভ সময়',
+      compareWater: 'পানি (গ্লাস)',
+      compareStands: 'উঠে দাঁড়ানো',
+      compareEyeBreaks: 'চোখের বিরতি',
+      compareScore: 'গড় স্কোর',
+      compareTopAppsTitle: 'অ্যাপ ব্যবহারে সবচেয়ে বড় পরিবর্তন',
+      compareNoApps: 'ডেস্কটপ অ্যাপে অ্যাপ ট্র্যাক চালু রাখলে সাপ্তাহিক তুলনা দেখা যাবে।',
       badges: {
         water_streak_7: {
           title: '৭ দিনের পানি স্ট্রিক',
@@ -1302,6 +1467,28 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         autostartTitle: '৪. বুটে অটো-স্টার্ট',
         autostartDesc: 'কম্পিউটার চালু হলেই ডেস্কওয়েল শুরু করতে app.setLoginItemSettings() বা tauri-plugin-autostart ব্যবহার করুন।',
       },
+      backupSectionTitle: 'ব্যাকআপ ও রিস্টোর',
+      backupSectionDesc: 'আনইনস্টল বা আপডেটের আগে আপনার সব ডেটা এক ফাইলে যেকোনো লোকেশনে সেভ করে রাখুন। নতুন ভার্সনে ফাইলটি ইম্পোর্ট করলেই সব আগের ডেটা ফিরে আসবে।',
+      keepBackupBtn: 'ব্যাকআপ রেখে দিন',
+      keepBackupSavedToast: 'ব্যাকআপ ফাইল সফলভাবে সেভ হয়েছে।',
+      importDataBtn: 'ডেটা ইম্পোর্ট করুন',
+      importDataDesc: 'সেভ করা ব্যাকআপ ফাইল থেকে সেটিংস, ইতিহাস, রিমাইন্ডার ও অ্যাপ ব্যবহার ফিরিয়ে আনুন।',
+      importDataError: 'ব্যাকআপ ফাইলটি পড়া যায়নি। অনুগ্রহ করে সঠিক DeskWell JSON ব্যাকআপ ফাইল নির্বাচন করুন।',
+      uninstallSectionTitle: 'ডেস্কওয়েল আনইনস্টল করুন',
+      uninstallSectionDesc: 'অ্যাপের সাথে সম্পর্কিত সব ডেটা, ক্যাশ, কাস্টম ড্রাইভের ফাইল ও অটো-স্টার্ট এন্ট্রি মুছে ফেলবে — কোনো এক্সট্রা ফাইল পড়ে থাকবে না।',
+      uninstallBtn: 'ডেস্কওয়েল আনইনস্টল করুন',
+      uninstallModalTitle: 'সব ডেটা মুছে ডেস্কওয়েল আনইনস্টল করবেন?',
+      uninstallModalBody: 'আনইনস্টল করলে ডেস্কওয়েলের সব ডেটা, ক্যাশ ও সম্পর্কিত ফাইল পিসি থেকে পুরোপুরি মুছে যাবে। চাইলে আগে ব্যাকআপ ফাইল সেভ করে রাখতে পারেন, যা নতুন ভার্সনে ইম্পোর্ট করতে পারবেন।',
+      uninstallWithBackupBtn: 'ব্যাকআপ রেখে আনইনস্টল করুন',
+      uninstallDeleteAllBtn: 'সব ডেটা মুছে আনইনস্টল করুন',
+      uninstallErrorMsg: 'আনইনস্টলার চালু করা যায়নি। ব্যাকগ্রাউন্ডে কোনো ডেস্কওয়েল চালু থাকলে বন্ধ করে আবার চেষ্টা করুন।',
+      nightGuardTitle: 'নাইট আই-স্ট্রেইন গার্ড',
+      nightGuardDesc: 'গভীর রাতে কাজের সময় চোখের বিরতির রিমাইন্ডার স্বয়ংক্রিয়ভাবে ঘন করে দেয়।',
+      nightGuardToggle: 'নাইট গার্ড চালু করুন',
+      nightGuardStart: 'শুরুর সময়',
+      nightGuardEnd: 'শেষের সময়',
+      nightGuardEyeInterval: 'চোখের বিরতি প্রতি (মিনিট)',
+      nightGuardActiveNow: 'এখন সক্রিয়',
     },
     onboarding: {
       stepOf: 'ধাপ {step} / {total}',
@@ -1312,6 +1499,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       welcomeHighlight2: 'অটোমেটিক অ্যাপ ট্র্যাকিং ও ডেস্কটপের আসল আইকন।',
       welcomeHighlight3: 'C: ড্রাইভ বাদে যেকোনো ড্রাইভে (D:, E:) ডেটা ও ক্যাশ রাখার সুবিধা।',
       welcomeToast: 'ডেস্কওয়েলে স্বাগতম! সবকিছু প্রস্তুত।',
+      importBackupHint: 'আগের ভার্সনের ব্যাকআপ ফাইল আছে?',
+      importBackupBtn: 'আগের ডেটা ইম্পোর্ট করুন',
       chooseLangLabel: 'আপনার ভাষা বেছে নিন',
       storageTitle: 'ডেটা ও ক্যাশ স্টোরেজ ফোল্ডার',
       storageDesc: 'C: ড্রাইভ ভরে না ফেলে অন্য ড্রাইভে রাখতে চান? ডেস্কওয়েলের সব ডেটা, আইকন ক্যাশ ও হিস্ট্রি কোথায় জমা হবে তা এখান থেকে বেছে নিন।',

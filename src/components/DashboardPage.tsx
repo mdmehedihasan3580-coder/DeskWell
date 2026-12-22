@@ -7,6 +7,7 @@ import {
   Eye,
   Footprints,
   Monitor,
+  Moon,
   Minus,
   Plus,
   RefreshCw,
@@ -32,6 +33,7 @@ interface DashboardPageProps {
   reminders: Reminder[];
   nowTs: number;
   inWorkingHoursNow: boolean;
+  nightGuardActiveNow?: boolean;
   waterPulseTick: number;
   onLogWater: () => void;
   onDecrementWater: () => void;
@@ -53,6 +55,7 @@ export function DashboardPage({
   reminders,
   nowTs,
   inWorkingHoursNow,
+  nightGuardActiveNow = false,
   waterPulseTick,
   onLogWater,
   onDecrementWater,
@@ -171,6 +174,14 @@ export function DashboardPage({
           <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
+
+      {/* Subtle Night Eye-Strain Guard indicator (shown only when actively running) */}
+      {nightGuardActiveNow && (
+        <div className="flex items-center gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/70 px-3.5 py-2 text-xs font-medium text-indigo-800 dark:border-indigo-900/60 dark:bg-indigo-950/35 dark:text-indigo-200">
+          <Moon className="h-3.5 w-3.5 shrink-0" />
+          <span>{t.nightGuardActiveBadge}</span>
+        </div>
+      )}
 
       {/* Screen-time limit warning */}
       {overLimit && (

@@ -13,6 +13,11 @@ contextBridge.exposeInMainWorld('deskwellDesktop', {
   resetStorageFolder: () => ipcRenderer.invoke('deskwell:reset-storage-folder'),
   openStorageFolder: () => ipcRenderer.invoke('deskwell:open-storage-folder'),
   relaunchApp: () => ipcRenderer.send('deskwell:relaunch-app'),
+  saveBackupFile: (content, defaultFileName) =>
+    ipcRenderer.invoke('deskwell:save-backup', { content, defaultFileName }),
+  openBackupFile: () => ipcRenderer.invoke('deskwell:open-backup'),
+  getUninstallInfo: () => ipcRenderer.invoke('deskwell:get-uninstall-info'),
+  uninstallApp: () => ipcRenderer.invoke('deskwell:uninstall-app'),
   onSystemResume: (callback) => {
     const handler = () => callback();
     ipcRenderer.on('deskwell:system-resume', handler);

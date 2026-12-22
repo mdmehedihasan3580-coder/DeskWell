@@ -13,6 +13,21 @@ export interface WorkingHours {
   end: string; // HH:mm
 }
 
+export type AppCategory =
+  | 'creative'
+  | 'coding_ai'
+  | 'communication'
+  | 'browser'
+  | 'entertainment'
+  | 'utility';
+
+export interface NightGuardSettings {
+  enabled: boolean;
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  eyeIntervalMinutes: number;
+}
+
 export interface DndState {
   enabled: boolean;
   untilTs: number | null; // epoch ms, null if off
@@ -43,6 +58,9 @@ export interface AppSettings {
   pausedAtTs?: number | null;
   trackAppUsage?: boolean;
   trackWindowTitles?: boolean;
+  appCategories?: Record<string, AppCategory>;
+  appDailyLimits?: Record<string, number>;
+  nightGuard?: NightGuardSettings;
 }
 
 export interface Reminder {
@@ -112,6 +130,14 @@ export interface ActiveAppInfo {
   iconDataUrl?: string;
 }
 
+export interface SessionTag {
+  id: string;
+  date: string; // YYYY-MM-DD local date
+  startTs: number; // epoch ms
+  endTs: number; // epoch ms
+  label: string;
+}
+
 export interface DeskWellData {
   schemaVersion: number;
   settings: AppSettings;
@@ -120,6 +146,7 @@ export interface DeskWellData {
   sessions: Session[];
   appSessions?: AppUsageSession[];
   appIcons?: Record<string, string>;
+  sessionTags?: SessionTag[];
   dailyStats: Record<string, DailyStats>;
   lastTickTs: number;
 }
@@ -196,6 +223,36 @@ export interface DesktopStorageChangeResult {
   reusedExisting?: boolean;
 }
 
+export interface DesktopBackupSaveResult {
+  ok: boolean;
+  canceled?: boolean;
+  error?: string;
+  filePath?: string;
+}
+
+export interface DesktopBackupOpenResult {
+  ok: boolean;
+  canceled?: boolean;
+  error?: string;
+  filePath?: string;
+  content?: string;
+}
+
+export interface DesktopUninstallInfo {
+  isWindows: boolean;
+  isPackaged: boolean;
+  hasUninstaller: boolean;
+  isPortable: boolean;
+  dataDir: string;
+  defaultDataDir: string;
+}
+
+export interface DesktopUninstallResult {
+  ok: boolean;
+  mode?: 'installer' | 'portable';
+  error?: string;
+}
+
 export interface DeskWellDesktopBridge {
   isDesktop: boolean;
   platform?: string;
@@ -209,6 +266,13 @@ export interface DeskWellDesktopBridge {
   resetStorageFolder?: () => Promise<DesktopStorageChangeResult>;
   openStorageFolder?: () => Promise<boolean>;
   relaunchApp?: () => void;
+  saveBackupFile?: (
+    content: string,
+    defaultFileName: string
+  ) => Promise<DesktopBackupSaveResult>;
+  openBackupFile?: () => Promise<DesktopBackupOpenResult>;
+  getUninstallInfo?: () => Promise<DesktopUninstallInfo>;
+  uninstallApp?: () => Promise<DesktopUninstallResult>;
   onSystemResume?: (callback: () => void) => () => void;
   onTrayAction?: (callback: (action: TrayAction) => void) => () => void;
   showReminderPopup?: (payload: ReminderPopupPayload) => void;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ActiveBreak,
+  AppCategory,
   AppSettings,
   AppUsageSession,
   DailyMood,
@@ -11,13 +12,14 @@ import type {
   ReminderEvent,
   ReminderPopupPayload,
   Session,
+  SessionTag,
   SessionType,
   ToastMessage,
 } from '../types';
-import { formatFriendlyAppName } from '../utils/appNames';
+import { formatFriendlyAppName, getDefaultAppCategory } from '../utils/appNames';
 import { generateDemoData } from '../utils/demoData';
 import { calculateHealthScore } from '../utils/health';
-import { TRANSLATIONS } from '../utils/i18n';
+import { interpolate, TRANSLATIONS } from '../utils/i18n';
 import {
   playActionTick,
   playEyeRestCompleteSound,
@@ -27,6 +29,8 @@ import {
   playWaterPourSound,
 } from '../utils/sound';
 import {
+  capAppIconsRecord,
+  capSessionTags,
   createDefaultReminders,
   createDefaultSettings,
   createEmptyDailyStats,
@@ -34,6 +38,8 @@ import {
   exportDataAsCSV,
   exportDataAsJSON,
   localStorageAdapter,
+  MAX_SESSION_TAGS,
+  MAX_STORED_APP_ICONS,
   mergeDeskWellData,
   parseImportedJSON,
   triggerDownload,
@@ -41,6 +47,7 @@ import {
 import {
   getLocalDateKey,
   getTomorrowStartTs,
+  isWithinTimeWindow,
   isWithinWorkingHours,
   splitRangeByMidnight,
 } from '../utils/time';
@@ -251,6 +258,7 @@ export function useDeskWell() {
     windowTitle: string;
     ts: number;
   } | null>(null);
+  const notifiedAppLimitsRef = useRef<Set<string>>(new Set());
   const activeBreakRef = useRef<ActiveBreak | null>(null);
   const isIdleRef = useRef<boolean>(false);
   const isLeaderRef = useRef<boolean>(true);
@@ -499,9 +507,18 @@ export function useDeskWell() {
           inWorkingHours;
 
         if (canFire && queueRef.current.length === 0) {
+          const ng = next.settings.nightGuard;
+          const nightGuardOn =
+            Boolean(ng?.enabled) &&
+            isWithinTimeWindow(now, ng?.startTime ?? '23:00', ng?.endTime ?? '06:00');
+          const effectiveIntervalMin = (rem: Reminder) =>
+            nightGuardOn && rem.type === 'eye'
+              ? Math.min(rem.intervalMinutes, ng?.eyeIntervalMinutes ?? 15)
+              : rem.intervalMinutes;
+
           const dueCandidates = next.reminders.filter((r) => {
             if (!r.enabled) return false;
-            const dueTs = r.snoozedUntil ?? r.lastFiredAt + r.intervalMinutes * 60_000;
+            const dueTs = r.snoozedUntil ?? r.lastFiredAt + effectiveIntervalMin(r) * 60_000;
             return now >= dueTs;
           });
 
@@ -511,7 +528,7 @@ export function useDeskWell() {
             const merged = next.reminders.filter((r) => {
               if (!r.enabled) return false;
               if (dueIds.has(r.id)) return true;
-              const dueTs = r.snoozedUntil ?? r.lastFiredAt + r.intervalMinutes * 60_000;
+              const dueTs = r.snoozedUntil ?? r.lastFiredAt + effectiveIntervalMin(r) * 60_000;
               return dueTs - now <= MERGE_WINDOW_MS;
             });
 
@@ -618,34 +635,74 @@ export function useDeskWell() {
 
         const prevPoll = lastAppPollRef.current;
         if (prevPoll && now > prevPoll.ts && now - prevPoll.ts <= SLEEP_GAP_MS) {
+          let limitHitInfo: { app: string; limitMin: number } | null = null;
           setData((prev) => {
+            const nextAppSessions = pruneOldAppSessions(
+              appendAppSessionInterval(
+                prev.appSessions ?? [],
+                prevPoll.appName,
+                prevPoll.processName,
+                prevPoll.windowTitle,
+                prevPoll.ts,
+                now
+              ),
+              now
+            );
+
+            // Piggyback per-app daily limit check onto existing poll loop (zero extra timers)
+            const limitMin = prev.settings.appDailyLimits?.[prevPoll.appName];
+            if (limitMin && limitMin > 0) {
+              const todayDate = getLocalDateKey(now);
+              const alertKey = `${todayDate}:${prevPoll.appName}`;
+              if (!notifiedAppLimitsRef.current.has(alertKey)) {
+                let totalSec = 0;
+                for (const s of nextAppSessions) {
+                  if (s.date === todayDate && s.appName === prevPoll.appName) {
+                    totalSec += Math.max(0, (s.endTs - s.startTs) / 1000);
+                  }
+                }
+                if (totalSec >= limitMin * 60) {
+                  notifiedAppLimitsRef.current.add(alertKey);
+                  limitHitInfo = { app: prevPoll.appName, limitMin };
+                }
+              }
+            }
+
             const needIconSave =
               Boolean(iconDataUrl) && prev.appIcons?.[appName] !== iconDataUrl;
             return {
               ...prev,
-              appSessions: pruneOldAppSessions(
-                appendAppSessionInterval(
-                  prev.appSessions ?? [],
-                  prevPoll.appName,
-                  prevPoll.processName,
-                  prevPoll.windowTitle,
-                  prevPoll.ts,
-                  now
-                ),
-                now
-              ),
-              appIcons: needIconSave && iconDataUrl
-                ? { ...(prev.appIcons ?? {}), [appName]: iconDataUrl }
-                : prev.appIcons,
+              appSessions: nextAppSessions,
+              appIcons:
+                needIconSave && iconDataUrl
+                  ? capAppIconsRecord(
+                      { ...(prev.appIcons ?? {}), [appName]: iconDataUrl },
+                      MAX_STORED_APP_ICONS
+                    )
+                  : prev.appIcons,
             };
           });
+
+          window.setTimeout(() => {
+            if (!limitHitInfo) return;
+            const lang = data.settings.language;
+            const msg = interpolate(TRANSLATIONS[lang].apps.limitReachedToast, {
+              app: limitHitInfo.app,
+              m: String(limitHitInfo.limitMin),
+            });
+            pushToast(msg, 'amber');
+            notifications.sendNotification(TRANSLATIONS[lang].brandName, msg);
+          }, 0);
         } else if (iconDataUrl) {
           setData((prev) =>
             prev.appIcons?.[appName] === iconDataUrl
               ? prev
               : {
                   ...prev,
-                  appIcons: { ...(prev.appIcons ?? {}), [appName]: iconDataUrl },
+                  appIcons: capAppIconsRecord(
+                    { ...(prev.appIcons ?? {}), [appName]: iconDataUrl },
+                    MAX_STORED_APP_ICONS
+                  ),
                 }
           );
         }
@@ -676,7 +733,7 @@ export function useDeskWell() {
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [data.settings.isPaused, trackAppUsageEnabled, trackWindowTitlesEnabled]);
+  }, [data.settings.isPaused, data.settings.language, trackAppUsageEnabled, trackWindowTitlesEnabled, pushToast, notifications]);
 
   // Auto-finish break when its countdown ends
   useEffect(() => {
@@ -1245,6 +1302,69 @@ export function useDeskWell() {
     }));
   }, []);
 
+  const setAppCategory = useCallback((appName: string, category: AppCategory) => {
+    const cleanName = appName.trim();
+    if (!cleanName) return;
+    setData((prev) => {
+      const nextMap = { ...(prev.settings.appCategories ?? {}) };
+      if (category === getDefaultAppCategory(cleanName)) {
+        delete nextMap[cleanName];
+      } else {
+        nextMap[cleanName] = category;
+      }
+      const nextSettings: AppSettings = { ...prev.settings };
+      if (Object.keys(nextMap).length > 0) nextSettings.appCategories = nextMap;
+      else delete nextSettings.appCategories;
+      return { ...prev, settings: nextSettings };
+    });
+  }, []);
+
+  const setAppDailyLimit = useCallback((appName: string, minutes: number | null) => {
+    const cleanName = appName.trim();
+    if (!cleanName) return;
+    setData((prev) => {
+      const nextMap = { ...(prev.settings.appDailyLimits ?? {}) };
+      if (minutes === null || !Number.isFinite(minutes) || minutes <= 0) {
+        delete nextMap[cleanName];
+        notifiedAppLimitsRef.current.delete(`${getLocalDateKey()}:${cleanName}`);
+      } else {
+        nextMap[cleanName] = Math.round(Math.min(1440, minutes));
+        // Re-arm alert if user raised the limit
+        notifiedAppLimitsRef.current.delete(`${getLocalDateKey()}:${cleanName}`);
+      }
+      const nextSettings: AppSettings = { ...prev.settings };
+      if (Object.keys(nextMap).length > 0) nextSettings.appDailyLimits = nextMap;
+      else delete nextSettings.appDailyLimits;
+      return { ...prev, settings: nextSettings };
+    });
+  }, []);
+
+  const addSessionTag = useCallback(
+    (input: { date: string; startTs: number; endTs: number; label: string }) => {
+      const label = input.label.trim().slice(0, 80);
+      if (!label || input.endTs <= input.startTs) return;
+      const newTag: SessionTag = {
+        id: makeId('tag'),
+        date: input.date,
+        startTs: input.startTs,
+        endTs: input.endTs,
+        label,
+      };
+      setData((prev) => ({
+        ...prev,
+        sessionTags: capSessionTags([...(prev.sessionTags ?? []), newTag], MAX_SESSION_TAGS),
+      }));
+    },
+    []
+  );
+
+  const deleteSessionTag = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      sessionTags: (prev.sessionTags ?? []).filter((tag) => tag.id !== id),
+    }));
+  }, []);
+
   const loadDemoData = useCallback(() => {
     setData((prev) => generateDemoData(prev.settings, prev.reminders));
     pushToast(TRANSLATIONS[data.settings.language].settings.demoLoadedToast, 'teal');
@@ -1277,6 +1397,8 @@ export function useDeskWell() {
     setActiveBreak(null);
     pushToast(TRANSLATIONS[data.settings.language].history.clearedToast, 'neutral');
   }, [data.settings.language, pushToast]);
+
+  const getBackupJSON = useCallback(() => exportDataAsJSON(data), [data]);
 
   const exportJSON = useCallback(() => {
     const json = exportDataAsJSON(data);
@@ -1353,6 +1475,12 @@ export function useDeskWell() {
     [data.settings.workingHours, nowTs]
   );
 
+  const nightGuardActiveNow = useMemo(() => {
+    const ng = data.settings.nightGuard;
+    if (!ng?.enabled) return false;
+    return isWithinTimeWindow(nowTs, ng.startTime, ng.endTime);
+  }, [data.settings.nightGuard, nowTs]);
+
   return {
     data,
     todayKey,
@@ -1365,6 +1493,7 @@ export function useDeskWell() {
     isLeader,
     takeLeadership,
     inWorkingHoursNow,
+    nightGuardActiveNow,
     reminderQueue,
     activeBreak,
     waterPulseTick,
@@ -1393,9 +1522,14 @@ export function useDeskWell() {
     addManualAppSession,
     deleteAppSession,
     clearAppSessionsForDate,
+    setAppCategory,
+    setAppDailyLimit,
+    addSessionTag,
+    deleteSessionTag,
     loadDemoData,
     resetDefaults,
     clearAllData,
+    getBackupJSON,
     exportJSON,
     exportCSV,
     importJSON,

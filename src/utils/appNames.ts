@@ -3,6 +3,8 @@
  * 100% offline — zero network requests or icon CDN fetches.
  */
 
+import type { AppCategory } from '../types';
+
 const FRIENDLY_NAMES: Record<string, string> = {
   // AI Apps & Assistants
   antigravity: 'Antigravity',
@@ -176,3 +178,119 @@ export function getAppColor(appName: string): string {
   }
   return FALLBACK_COLORS[hash % FALLBACK_COLORS.length];
 }
+
+export const APP_CATEGORY_LIST: readonly AppCategory[] = [
+  'creative',
+  'coding_ai',
+  'communication',
+  'browser',
+  'entertainment',
+  'utility',
+] as const;
+
+export const CATEGORY_COLORS: Record<AppCategory, string> = {
+  creative: '#8B5CF6',
+  coding_ai: '#0D9488',
+  communication: '#2563EB',
+  browser: '#0891B2',
+  entertainment: '#F59E0B',
+  utility: '#64748B',
+};
+
+const DEFAULT_CATEGORY_MAP: Record<string, AppCategory> = {
+  // Creative & Video
+  'premiere pro': 'creative',
+  'after effects': 'creative',
+  photoshop: 'creative',
+  illustrator: 'creative',
+  'media encoder': 'creative',
+  'davinci resolve': 'creative',
+  blender: 'creative',
+  figma: 'creative',
+  canva: 'creative',
+  capcut: 'creative',
+  audacity: 'creative',
+  'obs studio': 'creative',
+  // Coding & AI
+  'vs code': 'coding_ai',
+  cursor: 'coding_ai',
+  'visual studio': 'coding_ai',
+  antigravity: 'coding_ai',
+  chatgpt: 'coding_ai',
+  claude: 'coding_ai',
+  gemini: 'coding_ai',
+  perplexity: 'coding_ai',
+  deepseek: 'coding_ai',
+  copilot: 'coding_ai',
+  windsurf: 'coding_ai',
+  ollama: 'coding_ai',
+  'lm studio': 'coding_ai',
+  'windows terminal': 'coding_ai',
+  powershell: 'coding_ai',
+  'command prompt': 'coding_ai',
+  terminal: 'coding_ai',
+  iterm2: 'coding_ai',
+  'notepad++': 'coding_ai',
+  notion: 'coding_ai',
+  obsidian: 'coding_ai',
+  'microsoft word': 'coding_ai',
+  'microsoft excel': 'coding_ai',
+  powerpoint: 'coding_ai',
+  onenote: 'coding_ai',
+  // Communication
+  discord: 'communication',
+  whatsapp: 'communication',
+  telegram: 'communication',
+  slack: 'communication',
+  'microsoft teams': 'communication',
+  zoom: 'communication',
+  outlook: 'communication',
+  // Browser
+  'google chrome': 'browser',
+  'microsoft edge': 'browser',
+  firefox: 'browser',
+  'brave browser': 'browser',
+  opera: 'browser',
+  safari: 'browser',
+  // Entertainment
+  spotify: 'entertainment',
+  'vlc media player': 'entertainment',
+  steam: 'entertainment',
+  youtube: 'entertainment',
+  netflix: 'entertainment',
+};
+
+export function getDefaultAppCategory(appName: string): AppCategory {
+  const key = appName.trim().toLowerCase();
+  if (DEFAULT_CATEGORY_MAP[key]) return DEFAULT_CATEGORY_MAP[key];
+  if (/(premiere|afterfx|photoshop|illustrator|resolve|blender|figma|canva|capcut|obs)/.test(key)) {
+    return 'creative';
+  }
+  if (/(code|cursor|studio|terminal|powershell|git|python|node|gpt|claude|gemini|deepseek|copilot|ollama)/.test(key)) {
+    return 'coding_ai';
+  }
+  if (/(chrome|edge|firefox|brave|opera|safari|browser)/.test(key)) {
+    return 'browser';
+  }
+  if (/(discord|whatsapp|telegram|slack|teams|zoom|mail|outlook|messenger)/.test(key)) {
+    return 'communication';
+  }
+  if (/(steam|game|spotify|vlc|netflix|youtube|twitch|music|movie|player)/.test(key)) {
+    return 'entertainment';
+  }
+  return 'utility';
+}
+
+export function getAppCategory(
+  appName: string,
+  overrides?: Record<string, AppCategory>
+): AppCategory {
+  const override = overrides?.[appName];
+  if (override && APP_CATEGORY_LIST.includes(override)) return override;
+  return getDefaultAppCategory(appName);
+}
+
+export function isProductiveCategory(category: AppCategory): boolean {
+  return category === 'creative' || category === 'coding_ai';
+}
+
