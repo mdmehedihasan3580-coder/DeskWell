@@ -6,6 +6,7 @@ import {
   BellRing,
   Clock,
   LayoutDashboard,
+  Monitor,
   Moon,
   Pause,
   Play,
@@ -40,6 +41,7 @@ const NAV_ITEMS: Array<{ id: NavPage; icon: React.ComponentType<{ className?: st
   { id: 'reminders', icon: BellRing },
   { id: 'timeline', icon: Clock },
   { id: 'apps', icon: AppWindow },
+  { id: 'screentime', icon: Monitor },
   { id: 'history', icon: BarChart3 },
   { id: 'settings', icon: Settings },
 ];
@@ -342,7 +344,7 @@ export function Layout({
         aria-label="Mobile navigation"
         className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200/80 bg-white/90 px-1.5 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#0E1514]/92 md:hidden"
       >
-        <div className="grid grid-cols-6 gap-0.5">
+        <div className="grid grid-cols-7 gap-0.5">
           {NAV_ITEMS.map(({ id, icon: Icon }) => {
             const active = activePage === id;
             return (

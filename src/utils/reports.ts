@@ -8,6 +8,23 @@ import { triggerDownload } from './storage';
 
 const UTF8_BOM = '\uFEFF';
 
+function saveGeneratedFile(
+  filename: string,
+  content: string,
+  mimeType: string,
+  filters: Array<{ name: string; extensions: string[] }>
+): void {
+  const saveNative =
+    typeof window !== 'undefined' ? window.deskwellDesktop?.saveTextFile : undefined;
+  if (saveNative) {
+    void saveNative(content, filename, filters).catch(() => {
+      triggerDownload(filename, content, mimeType);
+    });
+    return;
+  }
+  triggerDownload(filename, content, mimeType);
+}
+
 function csvCell(value: string | number | undefined): string {
   const str = String(value ?? '');
   if (/[",\r\n]/.test(str)) {
@@ -75,10 +92,11 @@ export function exportAppsReportCsv(params: {
   }
 
   const suffix = filterApp ? `-${filterApp.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : '';
-  triggerDownload(
+  saveGeneratedFile(
     `deskwell-work-report-${dateKey}${suffix}.csv`,
     UTF8_BOM + lines.join('\r\n'),
-    'text/csv;charset=utf-8'
+    'text/csv;charset=utf-8',
+    [{ name: 'CSV File', extensions: ['csv'] }]
   );
 }
 
@@ -165,7 +183,12 @@ export function exportAppsReportHtml(params: {
   });
 
   const suffix = filterApp ? `-${filterApp.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : '';
-  triggerDownload(`deskwell-work-report-${dateKey}${suffix}.html`, html, 'text/html;charset=utf-8');
+  saveGeneratedFile(
+    `deskwell-work-report-${dateKey}${suffix}.html`,
+    html,
+    'text/html;charset=utf-8',
+    [{ name: 'HTML Report', extensions: ['html'] }]
+  );
 }
 
 export interface TimelineSelectionReportParams {
@@ -200,7 +223,12 @@ export function exportTimelineSelectionCsv(p: TimelineSelectionReportParams): vo
   ];
 
   const csv = UTF8_BOM + rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
-  triggerDownload(`deskwell-timeline-report-${dateKey}.csv`, csv, 'text/csv;charset=utf-8');
+  saveGeneratedFile(
+    `deskwell-timeline-report-${dateKey}.csv`,
+    csv,
+    'text/csv;charset=utf-8',
+    [{ name: 'CSV File', extensions: ['csv'] }]
+  );
 }
 
 export function exportTimelineSelectionHtml(p: TimelineSelectionReportParams): void {
@@ -249,7 +277,12 @@ export function exportTimelineSelectionHtml(p: TimelineSelectionReportParams): v
       ${tagsHtml}`,
   });
 
-  triggerDownload(`deskwell-timeline-report-${dateKey}.html`, html, 'text/html;charset=utf-8');
+  saveGeneratedFile(
+    `deskwell-timeline-report-${dateKey}.html`,
+    html,
+    'text/html;charset=utf-8',
+    [{ name: 'HTML Report', extensions: ['html'] }]
+  );
 }
 
 function buildPrintableHtml(params: {

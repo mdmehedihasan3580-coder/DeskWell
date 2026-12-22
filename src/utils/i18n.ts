@@ -7,6 +7,7 @@ export interface Translations {
     reminders: string;
     timeline: string;
     apps: string;
+    screentime: string;
     history: string;
     settings: string;
   };
@@ -297,6 +298,25 @@ export interface Translations {
     limitCustomPlaceholder: string;
     exportReportCsv: string;
     exportReportHtml: string;
+    weeklyTitle: string;
+    modeScreenTime: string;
+    modePcOnTime: string;
+    modeAppTime: string;
+    weeklyTotalLabel: string;
+    weeklyAvgLabel: string;
+    weeklyNoAppsDay: string;
+    weeklyHourUnit: string;
+    weeklyLimitTooltip: string;
+    weeklyTodayTag: string;
+    weeklyBackToToday: string;
+    weeklyMostUsedBadge: string;
+    weeklySetLimitLabel: string;
+  };
+  screenTime: {
+    title: string;
+    subtitle: string;
+    emptyNotice: string;
+    loadDemo: string;
   };
   history: {
     title: string;
@@ -509,6 +529,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       reminders: 'Reminders',
       timeline: 'Timeline',
       apps: 'Apps',
+      screentime: 'Screen time',
       history: 'History',
       settings: 'Settings',
     },
@@ -799,6 +820,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       limitCustomPlaceholder: 'Min',
       exportReportCsv: 'Export CSV',
       exportReportHtml: 'Work report (HTML)',
+      weeklyTitle: 'Last 7 days overview',
+      modeScreenTime: 'Screen time',
+      modePcOnTime: 'PC on time',
+      modeAppTime: 'App time',
+      weeklyTotalLabel: '7-day total',
+      weeklyAvgLabel: 'Daily avg',
+      weeklyNoAppsDay: 'No apps were recorded on this day.',
+      weeklyHourUnit: 'h',
+      weeklyLimitTooltip: 'Set daily app limit',
+      weeklyTodayTag: 'Today',
+      weeklyBackToToday: 'Jump to today',
+      weeklyMostUsedBadge: 'Top app',
+      weeklySetLimitLabel: 'Daily limit',
+    },
+    screenTime: {
+      title: 'Screen time',
+      subtitle: 'Last 7 days including today — see how long your PC was on and which apps you used most each day.',
+      emptyNotice: 'No screen time or app activity recorded in this 7-day window yet.',
+      loadDemo: 'Load demo data',
     },
     history: {
       title: 'History & insights',
@@ -1027,6 +1067,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       reminders: 'রিমাইন্ডার',
       timeline: 'টাইমলাইন',
       apps: 'অ্যাপস',
+      screentime: 'স্ক্রিন টাইম',
       history: 'ইতিহাস',
       settings: 'সেটিংস',
     },
@@ -1317,6 +1358,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       limitCustomPlaceholder: 'মিনিট',
       exportReportCsv: 'CSV এক্সপোর্ট',
       exportReportHtml: 'কাজের রিপোর্ট (HTML)',
+      weeklyTitle: 'গত ৭ দিনের স্ক্রিন টাইম',
+      modeScreenTime: 'স্ক্রিন টাইম',
+      modePcOnTime: 'পিসি চালু ছিল',
+      modeAppTime: 'অ্যাপ ব্যবহার',
+      weeklyTotalLabel: '৭ দিনের মোট',
+      weeklyAvgLabel: 'দৈনিক গড়',
+      weeklyNoAppsDay: 'এই দিনে কোনো অ্যাপের রেকর্ড পাওয়া যায়নি।',
+      weeklyHourUnit: 'ঘ',
+      weeklyLimitTooltip: 'দৈনিক অ্যাপ লিমিট সেট করুন',
+      weeklyTodayTag: 'আজ',
+      weeklyBackToToday: 'আজকে ফিরুন',
+      weeklyMostUsedBadge: 'সর্বাধিক ব্যবহৃত',
+      weeklySetLimitLabel: 'দৈনিক সীমা',
+    },
+    screenTime: {
+      title: 'স্ক্রিন টাইম',
+      subtitle: 'আজসহ গত ৭ দিনের পিসি চালু থাকার সময় এবং প্রতিটি দিনে কোন অ্যাপ সবচেয়ে বেশি চলেছে তা এক নজরে দেখুন।',
+      emptyNotice: 'গত ৭ দিনে এখনো কোনো স্ক্রিন টাইম বা অ্যাপের রেকর্ড পাওয়া যায়নি।',
+      loadDemo: 'ডেমো ডেটা লোড করুন',
     },
     history: {
       title: 'ইতিহাস ও বিশ্লেষণ',

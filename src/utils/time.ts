@@ -152,6 +152,43 @@ export function formatDurationShort(
 }
 
 /**
+ * Formats seconds in a calm long form matching Digital Wellbeing views
+ * (e.g. "4 hr, 27 min", "30 minutes", "45 seconds").
+ */
+export function formatDurationLong(
+  totalSeconds: number,
+  lang: Language = 'en',
+  useBengaliNumerals = false
+): string {
+  const safe = Math.max(0, Math.round(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+
+  if (lang === 'bn') {
+    if (hrs > 0) {
+      const hPart = `${formatDigits(hrs, lang, useBengaliNumerals)} ঘণ্টা`;
+      return mins > 0
+        ? `${hPart}, ${formatDigits(mins, lang, useBengaliNumerals)} মিনিট`
+        : hPart;
+    }
+    if (mins > 0) {
+      return `${formatDigits(mins, lang, useBengaliNumerals)} মিনিট`;
+    }
+    return `${formatDigits(secs, lang, useBengaliNumerals)} সেকেন্ড`;
+  }
+
+  if (hrs > 0) {
+    return mins > 0 ? `${hrs} hr, ${mins} min` : `${hrs} hr`;
+  }
+  if (mins > 0) {
+    return mins === 1 ? '1 minute' : `${mins} minutes`;
+  }
+  if (secs === 0) return '0 min';
+  return `${secs} sec`;
+}
+
+/**
  * Formats seconds with second-level precision (e.g. "1h 12m 04s", "4m 18s", "23s").
  */
 export function formatDurationPrecise(

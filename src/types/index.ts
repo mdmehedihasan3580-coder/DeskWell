@@ -5,7 +5,7 @@ export type BuiltInReminderType = 'stand' | 'water' | 'eye' | 'stretch';
 export type ReminderType = BuiltInReminderType | 'custom';
 export type ReminderAction = 'done' | 'snoozed' | 'skipped';
 export type SessionType = 'active' | 'idle' | 'break';
-export type NavPage = 'dashboard' | 'reminders' | 'timeline' | 'apps' | 'history' | 'settings';
+export type NavPage = 'dashboard' | 'reminders' | 'timeline' | 'apps' | 'screentime' | 'history' | 'settings';
 
 export interface WorkingHours {
   enabled: boolean;
@@ -266,9 +266,15 @@ export interface DeskWellDesktopBridge {
   resetStorageFolder?: () => Promise<DesktopStorageChangeResult>;
   openStorageFolder?: () => Promise<boolean>;
   relaunchApp?: () => void;
+  getAppVersion?: () => Promise<string>;
   saveBackupFile?: (
     content: string,
     defaultFileName: string
+  ) => Promise<DesktopBackupSaveResult>;
+  saveTextFile?: (
+    content: string,
+    defaultFileName: string,
+    filters?: Array<{ name: string; extensions: string[] }>
   ) => Promise<DesktopBackupSaveResult>;
   openBackupFile?: () => Promise<DesktopBackupOpenResult>;
   getUninstallInfo?: () => Promise<DesktopUninstallInfo>;

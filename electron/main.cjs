@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, shell, nativeImage, screen, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, shell, nativeImage, screen, dialog, session } = require('electron');
 const { spawn, execFile } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -1006,6 +1006,39 @@ function registerIpcHandlers() {
     }
   });
 
+  ipcMain.handle('deskwell:get-app-version', () => app.getVersion());
+
+  ipcMain.handle('deskwell:save-text-file', async (_event, payload) => {
+    try {
+      const content = payload && typeof payload.content === 'string' ? payload.content : '';
+      const rawName =
+        payload && typeof payload.defaultFileName === 'string' && payload.defaultFileName.trim()
+          ? payload.defaultFileName.trim()
+          : 'DeskWell-Report.txt';
+      if (!content) return { ok: false, error: 'Nothing to save.' };
+
+      const filters = Array.isArray(payload?.filters) && payload.filters.length > 0
+        ? payload.filters
+        : undefined;
+
+      const parentWin = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+      const result = await dialog.showSaveDialog(parentWin, {
+        title: 'Save DeskWell File',
+        defaultPath: path.join(app.getPath('documents'), rawName),
+        filters,
+      });
+      if (result.canceled || !result.filePath) {
+        return { ok: false, canceled: true };
+      }
+
+      fs.mkdirSync(path.dirname(result.filePath), { recursive: true });
+      fs.writeFileSync(result.filePath, content, 'utf8');
+      return { ok: true, filePath: result.filePath };
+    } catch {
+      return { ok: false, error: 'Could not save file.' };
+    }
+  });
+
   ipcMain.handle('deskwell:open-backup', async () => {
     try {
       const parentWin = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
@@ -1192,7 +1225,24 @@ if (!gotSingleInstanceLock) {
 
   app.setAppUserModelId('com.deskwell.app');
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    // Clear stale Chromium HTTP/code cache whenever a newer DeskWell version launches
+    // (never touches Local Storage, history, settings, or custom drive data)
+    try {
+      const versionFile = path.join(activeDataDir, 'last-app-version.txt');
+      const currentVersion = app.getVersion();
+      const prevVersion = fs.existsSync(versionFile)
+        ? fs.readFileSync(versionFile, 'utf8').trim()
+        : '';
+      if (prevVersion !== currentVersion) {
+        await session.defaultSession.clearCache();
+        fs.mkdirSync(activeDataDir, { recursive: true });
+        fs.writeFileSync(versionFile, currentVersion, 'utf8');
+      }
+    } catch {
+      // Non-fatal
+    }
+
     ensureDefaultAutoStartOnFirstRun();
     registerIpcHandlers();
     createWindow();

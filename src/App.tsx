@@ -15,6 +15,9 @@ const TimelinePage = lazy(() =>
 const AppsPage = lazy(() =>
   import('./components/AppsPage').then((m) => ({ default: m.AppsPage }))
 );
+const ScreenTimePage = lazy(() =>
+  import('./components/ScreenTimePage').then((m) => ({ default: m.ScreenTimePage }))
+);
 const HistoryPage = lazy(() =>
   import('./components/HistoryPage').then((m) => ({ default: m.HistoryPage }))
 );
@@ -201,6 +204,20 @@ export default function App() {
               onAddManual={dw.addManualAppSession}
               onDeleteSession={dw.deleteAppSession}
               onClearDay={dw.clearAppSessionsForDate}
+              onLoadDemo={dw.loadDemoData}
+            />
+          )}
+
+          {activePage === 'screentime' && (
+            <ScreenTimePage
+              settings={settings}
+              dailyStats={dw.data.dailyStats}
+              sessions={dw.data.sessions}
+              appSessions={dw.data.appSessions ?? []}
+              appIcons={dw.data.appIcons ?? {}}
+              nowTs={dw.nowTs}
+              hasDesktopAppTracker={dw.hasDesktopAppTracker}
+              onSetAppDailyLimit={dw.setAppDailyLimit}
               onLoadDemo={dw.loadDemoData}
             />
           )}

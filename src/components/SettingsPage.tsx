@@ -69,19 +69,31 @@ export function SettingsPage({
     typeof window !== 'undefined' && window.deskwellDesktop?.isDesktop
   );
   const [autoStartEnabled, setAutoStartEnabled] = useState<boolean | null>(null);
+  const [appVersion, setAppVersion] = useState<string | null>(null);
 
   useEffect(() => {
     const bridge = window.deskwellDesktop;
-    if (!bridge?.getAutoStart) return;
     let active = true;
-    bridge
-      .getAutoStart()
-      .then((val) => {
-        if (active) setAutoStartEnabled(Boolean(val));
-      })
-      .catch(() => {
-        if (active) setAutoStartEnabled(false);
-      });
+    if (bridge?.getAutoStart) {
+      bridge
+        .getAutoStart()
+        .then((val) => {
+          if (active) setAutoStartEnabled(Boolean(val));
+        })
+        .catch(() => {
+          if (active) setAutoStartEnabled(false);
+        });
+    }
+    if (bridge?.getAppVersion) {
+      bridge
+        .getAppVersion()
+        .then((ver) => {
+          if (active && typeof ver === 'string' && ver.trim()) {
+            setAppVersion(ver.trim());
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
       active = false;
     };
@@ -995,6 +1007,12 @@ export function SettingsPage({
           </div>
         )}
       </section>
+
+      {appVersion && (
+        <p className="pt-1 text-center font-mono-num text-[11px] text-slate-400 dark:text-slate-500">
+          DeskWell v{appVersion} · 100% Offline
+        </p>
+      )}
 
       <ConfirmDialog
         open={resetConfirmOpen}
