@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Bell, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Bell, Check, ChevronLeft, ChevronRight, HardDrive, ShieldCheck, Sparkles } from 'lucide-react';
 import type { NotifPermission } from '../hooks/useNotifications';
 import type { AppSettings, Language, Reminder } from '../types';
 import { interpolate, TRANSLATIONS } from '../utils/i18n';
 import { formatDigits } from '../utils/time';
+import { StorageLocationControl } from './StorageLocationControl';
 
 interface OnboardingWizardProps {
   open: boolean;
@@ -16,6 +17,8 @@ interface OnboardingWizardProps {
   onComplete: () => void;
 }
 
+const TOTAL_STEPS = 4;
+
 export function OnboardingWizard({
   open,
   settings,
@@ -26,7 +29,7 @@ export function OnboardingWizard({
   onRequestPermission,
   onComplete,
 }: OnboardingWizardProps) {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const lang = settings.language;
   const bn = settings.useBengaliNumerals;
   const t = TRANSLATIONS[lang].onboarding;
@@ -52,14 +55,14 @@ export function OnboardingWizard({
           <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
             {interpolate(t.stepOf, {
               step: formatDigits(step, lang, bn),
-              total: formatDigits(3, lang, bn),
+              total: formatDigits(TOTAL_STEPS, lang, bn),
             })}
           </span>
           <div className="flex items-center gap-1.5">
-            {[1, 2, 3].map((n) => (
+            {[1, 2, 3, 4].map((n) => (
               <span
                 key={n}
-                className={`h-1.5 w-8 rounded-full transition-colors ${
+                className={`h-1.5 w-7 rounded-full transition-colors ${
                   n <= step
                     ? 'bg-teal-600 dark:bg-teal-400'
                     : 'bg-slate-200 dark:bg-slate-800'
@@ -69,40 +72,68 @@ export function OnboardingWizard({
           </div>
         </div>
 
-        {/* Step 1: Language */}
+        {/* Step 1: Welcome Message + Language */}
         {step === 1 && (
           <div className="mt-6">
-            <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-              {t.welcomeTitle}
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-md shadow-teal-600/20">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M12 3C7.5 3 4 6.5 4 11c0 4.5 3.5 8 8 8s8-3.5 8-8"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M12 7v4l3 2"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M19.5 4.5c0 1.8-1.4 3.2-3 3.2 0-1.8 1.2-3.2 3-3.2Z"
+                    fill="currentColor"
+                  />
+                </svg>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                  {t.welcomeBadge}
+                </p>
+                <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+                  {t.welcomeTitle}
+                </h2>
+              </div>
+            </div>
+
+            <p className="mt-3.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               {t.welcomeDesc}
             </p>
 
-            <p className="mt-6 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <ul className="mt-4 space-y-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 text-xs text-slate-700 dark:border-slate-800/80 dark:bg-slate-900/50 dark:text-slate-200">
+              <li className="flex items-start gap-2.5">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400" />
+                <span>{t.welcomeHighlight1}</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400" />
+                <span>{t.welcomeHighlight2}</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <HardDrive className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400" />
+                <span>{t.welcomeHighlight3}</span>
+              </li>
+            </ul>
+
+            <p className="mt-5 text-xs font-medium text-slate-500 dark:text-slate-400">
               {t.chooseLangLabel}
             </p>
-            <div className="mt-2.5 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => selectLanguage('en')}
-                className={`flex flex-col items-start rounded-xl border p-4 text-left transition-colors ${
-                  lang === 'en'
-                    ? 'border-teal-600 bg-teal-50/70 dark:border-teal-400 dark:bg-teal-500/10'
-                    : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:bg-slate-800/70'
-                }`}
-              >
-                <span className="text-base font-semibold text-slate-900 dark:text-slate-50">
-                  English
-                </span>
-                <span className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  DeskWell
-                </span>
-              </button>
+            <div className="mt-2 grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => selectLanguage('bn')}
-                className={`flex flex-col items-start rounded-xl border p-4 text-left transition-colors ${
+                className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors ${
                   lang === 'bn'
                     ? 'border-teal-600 bg-teal-50/70 dark:border-teal-400 dark:bg-teal-500/10'
                     : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:bg-slate-800/70'
@@ -115,10 +146,26 @@ export function OnboardingWizard({
                   ডেস্কওয়েল
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={() => selectLanguage('en')}
+                className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors ${
+                  lang === 'en'
+                    ? 'border-teal-600 bg-teal-50/70 dark:border-teal-400 dark:bg-teal-500/10'
+                    : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:bg-slate-800/70'
+                }`}
+              >
+                <span className="text-base font-semibold text-slate-900 dark:text-slate-50">
+                  English
+                </span>
+                <span className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  DeskWell
+                </span>
+              </button>
             </div>
 
             {lang === 'bn' && (
-              <label className="mt-4 flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-sm dark:border-slate-800">
+              <label className="mt-3.5 flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 px-4 py-2.5 text-sm dark:border-slate-800">
                 <span className="text-slate-700 dark:text-slate-200">
                   {TRANSLATIONS.bn.settings.bengaliNumeralsLabel}
                 </span>
@@ -133,8 +180,23 @@ export function OnboardingWizard({
           </div>
         )}
 
-        {/* Step 2: Reminders */}
+        {/* Step 2: Data & Cache Storage Location */}
         {step === 2 && (
+          <div className="mt-6">
+            <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+              {t.storageTitle}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              {t.storageDesc}
+            </p>
+            <div className="mt-5">
+              <StorageLocationControl lang={lang} useBengaliNumerals={bn} />
+            </div>
+          </div>
+        )}
+
+        {/* Step 3: Reminders */}
+        {step === 3 && (
           <div className="mt-6">
             <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
               {t.step2Title}
@@ -176,8 +238,8 @@ export function OnboardingWizard({
           </div>
         )}
 
-        {/* Step 3: Notifications */}
-        {step === 3 && (
+        {/* Step 4: Notifications */}
+        {step === 4 && (
           <div className="mt-6">
             <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
               {t.step3Title}
@@ -226,7 +288,7 @@ export function OnboardingWizard({
           {step > 1 ? (
             <button
               type="button"
-              onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
+              onClick={() => setStep((s) => (s === 4 ? 3 : s === 3 ? 2 : 1))}
               className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -242,10 +304,10 @@ export function OnboardingWizard({
             </button>
           )}
 
-          {step < 3 ? (
+          {step < TOTAL_STEPS ? (
             <button
               type="button"
-              onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
+              onClick={() => setStep((s) => (s === 1 ? 2 : s === 2 ? 3 : 4))}
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
             >
               <span>{t.next}</span>

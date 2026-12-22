@@ -4,6 +4,7 @@ import {
   Download,
   Flame,
   Footprints,
+  Image as ImageIcon,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import {
 } from '../utils/health';
 import { interpolate, TRANSLATIONS } from '../utils/i18n';
 import { formatDigits, formatFriendlyDate, getLastNDates } from '../utils/time';
+import { downloadWeeklySummaryCard } from '../utils/weeklyCard';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface HistoryPageProps {
@@ -33,7 +35,7 @@ interface HistoryPageProps {
   sessions: Session[];
   onExportCsv: () => void;
   onExportJson: () => void;
-  onImportJson: (jsonText: string) => boolean;
+  onImportJson: (jsonText: string, mode?: 'merge' | 'replace') => boolean;
   onClearAll: () => void;
   onLoadDemo: () => void;
 }
@@ -54,6 +56,8 @@ export function HistoryPage({
 
   const [range, setRange] = useState<'week' | 'month'>('week');
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [pendingImportText, setPendingImportText] = useState<string | null>(null);
+  const [cardSaved, setCardSaved] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const isDark =
@@ -125,11 +129,27 @@ export function HistoryPage({
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        onImportJson(reader.result);
+        try {
+          JSON.parse(reader.result);
+          setPendingImportText(reader.result);
+        } catch {
+          onImportJson(reader.result, 'replace');
+        }
       }
       if (fileInputRef.current) fileInputRef.current.value = '';
     };
     reader.readAsText(file);
+  };
+
+  const handleSaveWeeklyCard = async () => {
+    await downloadWeeklySummaryCard({
+      dailyStats,
+      settings,
+      waterStreak,
+      standStreak,
+    });
+    setCardSaved(true);
+    window.setTimeout(() => setCardSaved(false), 2600);
   };
 
   const insightSentence = !insights.hasComparison || insights.activeChangePercent === null
@@ -485,6 +505,14 @@ export function HistoryPage({
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <button
             type="button"
+            onClick={handleSaveWeeklyCard}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-teal-200 bg-teal-50/80 px-4 py-2 text-sm font-medium text-teal-800 transition-colors hover:bg-teal-100/80 dark:border-teal-800/70 dark:bg-teal-950/40 dark:text-teal-200 dark:hover:bg-teal-900/50"
+          >
+            <ImageIcon className="h-4 w-4" />
+            <span>{cardSaved ? t.weeklyCardDownloaded : t.exportWeeklyCard}</span>
+          </button>
+          <button
+            type="button"
             onClick={onExportCsv}
             className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
@@ -538,6 +566,56 @@ export function HistoryPage({
         }}
         onCancel={() => setClearConfirmOpen(false)}
       />
+
+      {pendingImportText !== null && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPendingImportText(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-slate-200/80 bg-white/95 p-6 shadow-2xl backdrop-blur-xl animate-gentle-pop dark:border-slate-800/80 dark:bg-[#101917]/95"
+          >
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+              {t.importChoiceTitle}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              {t.importChoiceBody}
+            </p>
+            <div className="mt-6 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onImportJson(pendingImportText, 'merge');
+                  setPendingImportText(null);
+                }}
+                className="w-full rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950"
+              >
+                {t.importMergeBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onImportJson(pendingImportText, 'replace');
+                  setPendingImportText(null);
+                }}
+                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                {t.importReplaceBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingImportText(null)}
+                className="w-full rounded-xl px-4 py-2 text-xs font-medium text-slate-500 transition-colors hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+              >
+                {TRANSLATIONS[lang].common.cancel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

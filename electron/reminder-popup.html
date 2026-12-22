@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DeskWell Reminder</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        font-family: "Segoe UI", "Inter", "Hind Siliguri", system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+      }
+
+      .stage {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+      }
+
+      .card {
+        position: relative;
+        width: 100%;
+        border-radius: 24px;
+        background: rgba(255, 255, 255, 0.98);
+        border: 1px solid rgba(203, 213, 225, 0.9);
+        box-shadow:
+          0 24px 55px -16px rgba(15, 23, 42, 0.42),
+          0 8px 20px -10px rgba(13, 148, 136, 0.22);
+        overflow: hidden;
+        color: #0f172a;
+        animation: popIn 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+
+      body.dark .card {
+        background: rgba(16, 25, 23, 0.98);
+        border-color: rgba(51, 65, 85, 0.85);
+        color: #f1f5f9;
+        box-shadow:
+          0 24px 60px -16px rgba(0, 0, 0, 0.72),
+          0 0 0 1px rgba(45, 212, 191, 0.14);
+      }
+
+      .glow {
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 112px;
+        pointer-events: none;
+        background: linear-gradient(180deg, rgba(13, 148, 136, 0.16), transparent);
+      }
+
+      body.accent-water .glow {
+        background: linear-gradient(180deg, rgba(37, 99, 235, 0.18), transparent);
+      }
+
+      body.accent-eye .glow {
+        background: linear-gradient(180deg, rgba(2, 132, 199, 0.18), transparent);
+      }
+
+      .inner {
+        position: relative;
+        padding: 22px 24px 20px;
+      }
+
+      .top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 6px;
+      }
+
+      .brand {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #0d9488;
+      }
+
+      body.dark .brand {
+        color: #5eead4;
+      }
+
+      body.accent-water .brand {
+        color: #2563eb;
+      }
+
+      body.dark.accent-water .brand {
+        color: #60a5fa;
+      }
+
+      .close-btn {
+        border: 0;
+        background: transparent;
+        color: #64748b;
+        width: 28px;
+        height: 28px;
+        border-radius: 10px;
+        font-size: 18px;
+        line-height: 1;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 140ms ease, color 140ms ease;
+      }
+
+      .close-btn:hover {
+        background: rgba(100, 116, 139, 0.14);
+        color: #0f172a;
+      }
+
+      body.dark .close-btn:hover {
+        color: #f8fafc;
+        background: rgba(148, 163, 184, 0.16);
+      }
+
+      .center {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      }
+
+      .emoji-wrap {
+        width: 58px;
+        height: 58px;
+        border-radius: 18px;
+        background: #f0fdfa;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 30px;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+      }
+
+      body.accent-water .emoji-wrap {
+        background: #eff6ff;
+      }
+
+      body.accent-eye .emoji-wrap {
+        background: #f0f9ff;
+      }
+
+      body.dark .emoji-wrap {
+        background: rgba(20, 184, 166, 0.16);
+      }
+
+      body.dark.accent-water .emoji-wrap {
+        background: rgba(59, 130, 246, 0.18);
+      }
+
+      body.dark.accent-eye .emoji-wrap {
+        background: rgba(14, 165, 233, 0.18);
+      }
+
+      h1 {
+        margin: 14px 0 0;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        line-height: 1.25;
+      }
+
+      .meta {
+        margin: 5px 0 0;
+        font-size: 12px;
+        font-weight: 500;
+        color: #64748b;
+      }
+
+      body.dark .meta {
+        color: #94a3b8;
+      }
+
+      .hint {
+        margin: 12px 0 0;
+        font-size: 13.5px;
+        line-height: 1.48;
+        color: #475569;
+        text-align: center;
+      }
+
+      body.dark .hint {
+        color: #cbd5e1;
+      }
+
+      .merged-list {
+        margin: 14px 0 0;
+        padding: 4px 0;
+        list-style: none;
+        border-radius: 14px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+      }
+
+      body.dark .merged-list {
+        background: rgba(15, 23, 42, 0.55);
+        border-color: rgba(51, 65, 85, 0.8);
+      }
+
+      .merged-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 14px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .merged-item + .merged-item {
+        border-top: 1px solid #e2e8f0;
+      }
+
+      body.dark .merged-item + .merged-item {
+        border-top-color: rgba(51, 65, 85, 0.7);
+      }
+
+      .actions {
+        margin-top: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .btn-primary {
+        width: 100%;
+        height: 44px;
+        border: 0;
+        border-radius: 14px;
+        background: #0d9488;
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 6px 14px -8px rgba(13, 148, 136, 0.65);
+        transition: transform 120ms ease, background 140ms ease;
+      }
+
+      .btn-primary:hover {
+        background: #0f766e;
+      }
+
+      .btn-primary:active {
+        transform: scale(0.98);
+      }
+
+      body.accent-water .btn-primary {
+        background: #2563eb;
+        box-shadow: 0 6px 14px -8px rgba(37, 99, 235, 0.65);
+      }
+
+      body.accent-water .btn-primary:hover {
+        background: #1d4ed8;
+      }
+
+      .btn-break {
+        width: 100%;
+        height: 38px;
+        border-radius: 12px;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #0f172a;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 140ms ease;
+      }
+
+      .btn-break:hover {
+        background: #f1f5f9;
+      }
+
+      body.dark .btn-break {
+        border-color: rgba(71, 85, 105, 0.85);
+        background: rgba(30, 41, 59, 0.72);
+        color: #e2e8f0;
+      }
+
+      body.dark .btn-break:hover {
+        background: rgba(51, 65, 85, 0.85);
+      }
+
+      .secondary-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding-top: 2px;
+      }
+
+      .btn-sub {
+        flex: 1;
+        height: 34px;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        color: #475569;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 140ms ease, color 140ms ease;
+      }
+
+      .btn-sub:hover {
+        background: rgba(148, 163, 184, 0.16);
+        color: #0f172a;
+      }
+
+      body.dark .btn-sub {
+        color: #cbd5e1;
+      }
+
+      body.dark .btn-sub:hover {
+        background: rgba(148, 163, 184, 0.14);
+        color: #ffffff;
+      }
+
+      .btn-skip {
+        flex: 0.7;
+        color: #94a3b8;
+      }
+
+      .done-view {
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 46px 24px;
+        text-align: center;
+      }
+
+      .done-circle {
+        width: 56px;
+        height: 56px;
+        border-radius: 999px;
+        background: #d1fae5;
+        color: #047857;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 28px;
+        font-weight: 800;
+      }
+
+      body.dark .done-circle {
+        background: rgba(16, 185, 129, 0.2);
+        color: #6ee7b7;
+      }
+
+      .done-title {
+        margin: 14px 0 0;
+        font-size: 18px;
+        font-weight: 700;
+      }
+
+      .done-sub {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: #64748b;
+      }
+
+      body.dark .done-sub {
+        color: #94a3b8;
+      }
+
+      body.is-done .main-view {
+        display: none;
+      }
+
+      body.is-done .done-view {
+        display: flex;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      @keyframes popIn {
+        from {
+          opacity: 0;
+          transform: scale(0.94) translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1) translateY(0);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="card" role="dialog" aria-modal="true" aria-labelledby="popup-title">
+        <div class="glow" aria-hidden="true"></div>
+
+        <div class="inner main-view">
+          <div class="top-bar">
+            <span class="brand" id="popup-brand">DeskWell</span>
+            <button type="button" class="close-btn" id="btn-close" aria-label="Skip">×</button>
+          </div>
+
+          <div class="center">
+            <div class="emoji-wrap" id="popup-emoji" aria-hidden="true">💧</div>
+            <h1 id="popup-title">Drink water</h1>
+            <p class="meta" id="popup-meta"></p>
+          </div>
+
+          <p class="hint" id="popup-hint"></p>
+          <ul class="merged-list hidden" id="popup-list"></ul>
+
+          <div class="actions">
+            <button type="button" class="btn-primary" id="btn-done">Done</button>
+            <button type="button" class="btn-break hidden" id="btn-break">Start break timer</button>
+            <div class="secondary-row">
+              <button type="button" class="btn-sub" id="btn-snooze5">Snooze 5 min</button>
+              <button type="button" class="btn-sub" id="btn-snooze10">Snooze 10 min</button>
+              <button type="button" class="btn-sub btn-skip" id="btn-skip">Skip</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="done-view">
+          <div class="done-circle" aria-hidden="true">✓</div>
+          <p class="done-title" id="done-title">Done!</p>
+          <p class="done-sub" id="done-sub">Saved for today.</p>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        const api = window.deskwellPopup;
+        const body = document.body;
+        const brandEl = document.getElementById('popup-brand');
+        const emojiEl = document.getElementById('popup-emoji');
+        const titleEl = document.getElementById('popup-title');
+        const metaEl = document.getElementById('popup-meta');
+        const hintEl = document.getElementById('popup-hint');
+        const listEl = document.getElementById('popup-list');
+        const doneTitleEl = document.getElementById('done-title');
+        const doneSubEl = document.getElementById('done-sub');
+
+        const btnDone = document.getElementById('btn-done');
+        const btnBreak = document.getElementById('btn-break');
+        const btnSnooze5 = document.getElementById('btn-snooze5');
+        const btnSnooze10 = document.getElementById('btn-snooze10');
+        const btnSkip = document.getElementById('btn-skip');
+        const btnClose = document.getElementById('btn-close');
+
+        let locked = false;
+
+        function render(payload) {
+          if (!payload) return;
+          locked = false;
+          body.className = '';
+          if (payload.isDark) body.classList.add('dark');
+          if (payload.accent === 'water') body.classList.add('accent-water');
+          else if (payload.accent === 'eye') body.classList.add('accent-eye');
+
+          brandEl.textContent = payload.brandName || 'DeskWell';
+          emojiEl.textContent = payload.emoji || '💧';
+          titleEl.textContent = payload.title || '';
+          metaEl.textContent = payload.meta || '';
+          metaEl.classList.toggle('hidden', !payload.meta);
+
+          hintEl.textContent = payload.hint || '';
+          hintEl.classList.toggle('hidden', !payload.hint);
+
+          while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+          if (Array.isArray(payload.items) && payload.items.length > 1) {
+            payload.items.forEach((item) => {
+              const li = document.createElement('li');
+              li.className = 'merged-item';
+              const em = document.createElement('span');
+              em.textContent = item.emoji || '🌿';
+              const label = document.createElement('span');
+              label.textContent = item.label || '';
+              li.appendChild(em);
+              li.appendChild(label);
+              listEl.appendChild(li);
+            });
+            listEl.classList.remove('hidden');
+          } else {
+            listEl.classList.add('hidden');
+          }
+
+          const labels = payload.labels || {};
+          btnDone.textContent = labels.done || 'Done';
+          btnBreak.textContent = labels.startBreak || 'Start break timer';
+          btnBreak.classList.toggle('hidden', !payload.hasBreakEligible);
+          btnSnooze5.textContent = labels.snooze5 || 'Snooze 5 min';
+          btnSnooze10.textContent = labels.snooze10 || 'Snooze 10 min';
+          btnSkip.textContent = labels.skip || 'Skip';
+          btnClose.setAttribute('aria-label', labels.skip || 'Skip');
+          doneTitleEl.textContent = labels.doneTitle || 'Done!';
+          doneSubEl.textContent = labels.doneSub || 'Saved for today.';
+        }
+
+        function fireAction(action, snoozeMinutes) {
+          if (locked || !api) return;
+          locked = true;
+          if (action === 'done') {
+            body.classList.add('is-done');
+            window.setTimeout(() => api.sendAction('done'), 550);
+          } else {
+            api.sendAction(action, snoozeMinutes);
+          }
+        }
+
+        btnDone.addEventListener('click', () => fireAction('done'));
+        btnBreak.addEventListener('click', () => fireAction('start-break'));
+        btnSnooze5.addEventListener('click', () => fireAction('snoozed', 5));
+        btnSnooze10.addEventListener('click', () => fireAction('snoozed', 10));
+        btnSkip.addEventListener('click', () => fireAction('skipped'));
+        btnClose.addEventListener('click', () => fireAction('skipped'));
+
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') fireAction('skipped');
+        });
+
+        if (api) {
+          api.onData(render);
+          api.ready();
+        }
+      })();
+    </script>
+  </body>
+</html>

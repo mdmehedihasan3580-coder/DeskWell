@@ -152,6 +152,34 @@ export function formatDurationShort(
 }
 
 /**
+ * Formats seconds with second-level precision (e.g. "1h 12m 04s", "4m 18s", "23s").
+ */
+export function formatDurationPrecise(
+  totalSeconds: number,
+  lang: Language = 'en',
+  useBengaliNumerals = false
+): string {
+  const safe = Math.max(0, Math.round(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+
+  if (lang === 'bn') {
+    const parts: string[] = [];
+    if (hrs > 0) parts.push(`${formatDigits(hrs, lang, useBengaliNumerals)}ঘ`);
+    if (mins > 0 || hrs > 0) parts.push(`${formatDigits(mins, lang, useBengaliNumerals)}মি`);
+    parts.push(`${formatDigits(secs, lang, useBengaliNumerals)}সে`);
+    return parts.join(' ');
+  }
+
+  const parts: string[] = [];
+  if (hrs > 0) parts.push(`${hrs}h`);
+  if (mins > 0 || hrs > 0) parts.push(`${mins}m`);
+  parts.push(`${secs}s`);
+  return parts.join(' ');
+}
+
+/**
  * Formats a timestamp as local clock time (e.g. "09:45 AM").
  */
 export function formatClockTime(
@@ -163,6 +191,26 @@ export function formatClockTime(
   const formatted = d.toLocaleTimeString(lang === 'bn' ? 'bn-BD' : 'en-US', {
     hour: '2-digit',
     minute: '2-digit',
+    hour12: true,
+  });
+  return lang === 'bn' && !useBengaliNumerals
+    ? formatted.replace(/[০-৯]/g, (ch) => String(BENGALI_DIGITS.indexOf(ch)))
+    : formatted;
+}
+
+/**
+ * Formats a timestamp as local clock time including seconds (e.g. "09:45:12 AM").
+ */
+export function formatClockTimeWithSeconds(
+  ts: number,
+  lang: Language = 'en',
+  useBengaliNumerals = false
+): string {
+  const d = new Date(ts);
+  const formatted = d.toLocaleTimeString(lang === 'bn' ? 'bn-BD' : 'en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
     hour12: true,
   });
   return lang === 'bn' && !useBengaliNumerals

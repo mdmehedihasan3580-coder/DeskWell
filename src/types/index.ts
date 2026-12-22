@@ -5,7 +5,7 @@ export type BuiltInReminderType = 'stand' | 'water' | 'eye' | 'stretch';
 export type ReminderType = BuiltInReminderType | 'custom';
 export type ReminderAction = 'done' | 'snoozed' | 'skipped';
 export type SessionType = 'active' | 'idle' | 'break';
-export type NavPage = 'dashboard' | 'reminders' | 'timeline' | 'history' | 'settings';
+export type NavPage = 'dashboard' | 'reminders' | 'timeline' | 'apps' | 'history' | 'settings';
 
 export interface WorkingHours {
   enabled: boolean;
@@ -25,6 +25,7 @@ export interface AppSettings {
   sound: SoundPreset;
   soundVolume: number; // 0 to 1
   soundMuted: boolean;
+  ambientSoundsEnabled?: boolean;
   idleThresholdMinutes: number;
   workingHours: WorkingHours;
   dailyScreenLimitHours: number;
@@ -40,6 +41,8 @@ export interface AppSettings {
   onboardingCompleted: boolean;
   isPaused: boolean;
   pausedAtTs?: number | null;
+  trackAppUsage?: boolean;
+  trackWindowTitles?: boolean;
 }
 
 export interface Reminder {
@@ -92,12 +95,31 @@ export interface DailyStats {
   mood?: DailyMood;
 }
 
+export interface AppUsageSession {
+  id: string;
+  date: string; // YYYY-MM-DD local date
+  appName: string; // Friendly app name (e.g. "VS Code", "Google Chrome")
+  processName?: string; // Raw executable/process name
+  windowTitle?: string; // Last seen window title (when enabled)
+  startTs: number; // epoch ms
+  endTs: number; // epoch ms
+}
+
+export interface ActiveAppInfo {
+  appName: string;
+  processName: string;
+  windowTitle: string;
+  iconDataUrl?: string;
+}
+
 export interface DeskWellData {
   schemaVersion: number;
   settings: AppSettings;
   reminders: Reminder[];
   events: ReminderEvent[];
   sessions: Session[];
+  appSessions?: AppUsageSession[];
+  appIcons?: Record<string, string>;
   dailyStats: Record<string, DailyStats>;
   lastTickTs: number;
 }
@@ -133,14 +155,67 @@ export interface ToastMessage {
   onUndo?: () => void;
 }
 
+export type TrayAction = 'water' | 'stand' | 'toggle-pause';
+
+export interface ReminderPopupPayload {
+  brandName: string;
+  emoji: string;
+  title: string;
+  meta?: string;
+  hint?: string;
+  accent: 'water' | 'eye' | 'default';
+  isDark: boolean;
+  hasBreakEligible: boolean;
+  force?: boolean;
+  items?: Array<{ emoji: string; label: string }>;
+  labels: {
+    done: string;
+    startBreak: string;
+    snooze5: string;
+    snooze10: string;
+    skip: string;
+    doneTitle: string;
+    doneSub: string;
+  };
+}
+
+export interface DesktopStorageInfo {
+  dataDir: string;
+  defaultDataDir: string;
+  isCustom: boolean;
+  freeBytes?: number | null;
+}
+
+export interface DesktopStorageChangeResult {
+  ok: boolean;
+  canceled?: boolean;
+  error?: string;
+  dataDir?: string;
+  isCustom?: boolean;
+  requiresRestart?: boolean;
+  reusedExisting?: boolean;
+}
+
 export interface DeskWellDesktopBridge {
   isDesktop: boolean;
   platform?: string;
   getIdleTimeSeconds: () => Promise<number>;
   getSystemUptimeSeconds: () => Promise<number>;
+  getActiveApp?: () => Promise<ActiveAppInfo | null>;
   getAutoStart: () => Promise<boolean>;
   setAutoStart: (enabled: boolean) => Promise<boolean>;
+  getStorageInfo?: () => Promise<DesktopStorageInfo>;
+  chooseStorageFolder?: () => Promise<DesktopStorageChangeResult>;
+  resetStorageFolder?: () => Promise<DesktopStorageChangeResult>;
+  openStorageFolder?: () => Promise<boolean>;
+  relaunchApp?: () => void;
   onSystemResume?: (callback: () => void) => () => void;
+  onTrayAction?: (callback: (action: TrayAction) => void) => () => void;
+  showReminderPopup?: (payload: ReminderPopupPayload) => void;
+  hideReminderPopup?: () => void;
+  onReminderAction?: (
+    callback: (msg: { action: ReminderAction | 'start-break'; snoozeMinutes?: number }) => void
+  ) => () => void;
 }
 
 declare global {

@@ -43,16 +43,19 @@ export function useNotifications() {
       try {
         const notification = new Notification(title, {
           body,
+          icon: './icon-192.png',
           tag: 'deskwell-reminder',
-          requireInteraction: false,
+          requireInteraction: true,
         });
-        if (onClick) {
-          notification.onclick = () => {
+        notification.onclick = () => {
+          try {
             window.focus();
-            onClick();
-            notification.close();
-          };
-        }
+          } catch {
+            // Ignore focus restrictions
+          }
+          onClick?.();
+          notification.close();
+        };
         return true;
       } catch {
         return false;

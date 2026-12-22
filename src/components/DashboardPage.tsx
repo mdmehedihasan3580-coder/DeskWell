@@ -23,6 +23,7 @@ import {
   getLocalDateKey,
 } from '../utils/time';
 import { CountdownRing } from './CountdownRing';
+import { FocusTimerCard } from './FocusTimerCard';
 
 interface DashboardPageProps {
   settings: AppSettings;
@@ -40,7 +41,7 @@ interface DashboardPageProps {
   onLogEyeBreak: () => void;
   onDecrementEyeBreak: () => void;
   onSetMood: (mood: DailyMood) => void;
-  onStartBreak: () => void;
+  onStartBreak: (durationSec?: number) => void;
   onTriggerReminder: (reminder: Reminder) => void;
   onNavigate: (page: NavPage) => void;
 }
@@ -384,7 +385,7 @@ export function DashboardPage({
 
             <button
               type="button"
-              onClick={onStartBreak}
+              onClick={() => onStartBreak(120)}
               className="flex w-full items-center justify-between whitespace-nowrap rounded-xl border border-slate-200/90 bg-slate-50/80 px-4 py-3 text-sm font-medium text-slate-800 transition-all duration-150 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white dark:border-slate-700/90 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-800"
             >
               <span className="inline-flex items-center gap-2.5">
@@ -485,6 +486,9 @@ export function DashboardPage({
           </div>
         )}
       </section>
+
+      {/* Offline Focus Timer (Pomodoro) */}
+      <FocusTimerCard settings={settings} onStartBreak={onStartBreak} />
 
       {/* Progress Cards + Interactive Water Glasses + Tip */}
       <section className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
@@ -637,9 +641,18 @@ export function DashboardPage({
                 / {formatDigits(eyeGoal, lang, bn)} {t.timesUnit}
               </span>
             </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {formatDigits(eyePct, lang, bn)}%
-            </p>
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {formatDigits(eyePct, lang, bn)}%
+              </p>
+              <button
+                type="button"
+                onClick={() => onStartBreak(20)}
+                className="whitespace-nowrap rounded-md border border-sky-200/90 bg-sky-50/80 px-2 py-0.5 text-[10px] font-semibold text-sky-700 transition-colors hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/40 dark:text-sky-300"
+              >
+                {t.quickEyeBreakLabel}
+              </button>
+            </div>
           </div>
           <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
             <div

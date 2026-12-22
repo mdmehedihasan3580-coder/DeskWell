@@ -2,20 +2,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ActiveBreak,
   AppSettings,
+  AppUsageSession,
   DailyMood,
   DeskWellData,
   QueuedReminderGroup,
   Reminder,
   ReminderAction,
   ReminderEvent,
+  ReminderPopupPayload,
   Session,
   SessionType,
   ToastMessage,
 } from '../types';
+import { formatFriendlyAppName } from '../utils/appNames';
 import { generateDemoData } from '../utils/demoData';
 import { calculateHealthScore } from '../utils/health';
 import { TRANSLATIONS } from '../utils/i18n';
-import { playActionTick, playReminderSound } from '../utils/sound';
+import {
+  playActionTick,
+  playEyeRestCompleteSound,
+  playGoalReachedSound,
+  playReminderSound,
+  playStandChime,
+  playWaterPourSound,
+} from '../utils/sound';
 import {
   createDefaultReminders,
   createDefaultSettings,
@@ -24,6 +34,7 @@ import {
   exportDataAsCSV,
   exportDataAsJSON,
   localStorageAdapter,
+  mergeDeskWellData,
   parseImportedJSON,
   triggerDownload,
 } from '../utils/storage';
@@ -46,6 +57,75 @@ const MAX_SESSION_DAYS = 45;
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function buildReminderPopupPayload(
+  merged: Reminder[],
+  settings: AppSettings,
+  force = false
+): ReminderPopupPayload {
+  const lang = settings.language;
+  const tm = TRANSLATIONS[lang].reminderModal;
+  const primary = merged[0];
+  const isMerged = merged.length > 1;
+  const hasWater = merged.some((r) => r.type === 'water');
+  const hasEye = merged.some((r) => r.type === 'eye');
+  const hasStand = merged.some((r) => r.type === 'stand');
+  const hasStretch = merged.some((r) => r.type === 'stretch');
+  const hasBreakEligible = merged.some(
+    (r) => r.type === 'stand' || r.type === 'eye' || r.type === 'stretch'
+  );
+  const isDark =
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+
+  const title = isMerged
+    ? tm.mergedTitle
+    : lang === 'bn' && primary.nameBn
+      ? primary.nameBn
+      : primary.name;
+
+  const meta = isMerged
+    ? undefined
+    : primary.type === 'water'
+      ? `${settings.glassSizeMl} ${TRANSLATIONS[lang].dashboard.mlUnit} · ${primary.intervalMinutes} ${TRANSLATIONS[lang].settings.minutesUnit}`
+      : `${primary.breakDurationSeconds}s · ${primary.intervalMinutes} ${TRANSLATIONS[lang].settings.minutesUnit}`;
+
+  const hint = isMerged
+    ? undefined
+    : hasEye
+      ? tm.eyeRuleHint
+      : hasWater
+        ? tm.waterHint
+        : hasStand
+          ? tm.standHint
+          : hasStretch
+            ? tm.stretchHint
+            : undefined;
+
+  return {
+    brandName: TRANSLATIONS[lang].brandName,
+    emoji: primary.emoji || '💧',
+    title,
+    meta,
+    hint,
+    accent: hasWater ? 'water' : hasEye ? 'eye' : 'default',
+    isDark,
+    hasBreakEligible,
+    force,
+    items: merged.map((r) => ({
+      emoji: r.emoji,
+      label: lang === 'bn' && r.nameBn ? r.nameBn : r.name,
+    })),
+    labels: {
+      done: tm.done,
+      startBreak: tm.startGuidedBreak,
+      snooze5: tm.snooze5,
+      snooze10: tm.snooze10,
+      skip: tm.skip,
+      doneTitle: tm.doneConfirmTitle,
+      doneSub: tm.doneConfirmSub,
+    },
+  };
 }
 
 /**
@@ -93,6 +173,55 @@ function pruneOldSessions(sessions: Session[], now: number): Session[] {
   return sessions.filter((s) => s.endTs >= cutoff);
 }
 
+/**
+ * Appends a [startTs, endTs] active-app interval, splitting cleanly across midnight
+ * and merging consecutive polls for the same app within a 15s grace window.
+ */
+function appendAppSessionInterval(
+  appSessions: AppUsageSession[],
+  appName: string,
+  processName: string,
+  windowTitle: string,
+  startTs: number,
+  endTs: number
+): AppUsageSession[] {
+  const segments = splitRangeByMidnight(startTs, endTs);
+  if (segments.length === 0) return appSessions;
+
+  const next = [...appSessions];
+  for (const seg of segments) {
+    const last = next[next.length - 1];
+    if (
+      last &&
+      last.date === seg.date &&
+      last.appName === appName &&
+      seg.startTs - last.endTs <= 15_000
+    ) {
+      next[next.length - 1] = {
+        ...last,
+        endTs: seg.endTs,
+        windowTitle: windowTitle || last.windowTitle,
+      };
+    } else {
+      next.push({
+        id: makeId('app'),
+        date: seg.date,
+        appName,
+        processName,
+        windowTitle: windowTitle || undefined,
+        startTs: seg.startTs,
+        endTs: seg.endTs,
+      });
+    }
+  }
+  return next;
+}
+
+function pruneOldAppSessions(appSessions: AppUsageSession[], now: number): AppUsageSession[] {
+  const cutoff = now - MAX_SESSION_DAYS * 86_400_000;
+  return appSessions.filter((s) => s.endTs >= cutoff);
+}
+
 export function useDeskWell() {
   const [data, setData] = useState<DeskWellData>(() => localStorageAdapter.load());
   const [nowTs, setNowTs] = useState<number>(() => Date.now());
@@ -100,16 +229,35 @@ export function useDeskWell() {
   const [activeBreak, setActiveBreak] = useState<ActiveBreak | null>(null);
   const [waterPulseTick, setWaterPulseTick] = useState(0);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [currentActiveApp, setCurrentActiveApp] = useState<{
+    appName: string;
+    processName: string;
+    windowTitle: string;
+    startedAt: number;
+    iconDataUrl?: string;
+  } | null>(null);
 
   const { isLeader, takeLeadership } = useTabLock();
   const { isIdle, usingNativeApi } = useIdleDetector(data.settings.idleThresholdMinutes);
   const notifications = useNotifications();
+  const hasDesktopAppTracker = Boolean(
+    typeof window !== 'undefined' && window.deskwellDesktop?.getActiveApp
+  );
 
   const lastIdleStartRef = useRef<number | null>(null);
+  const lastAppPollRef = useRef<{
+    appName: string;
+    processName: string;
+    windowTitle: string;
+    ts: number;
+  } | null>(null);
   const activeBreakRef = useRef<ActiveBreak | null>(null);
   const isIdleRef = useRef<boolean>(false);
   const isLeaderRef = useRef<boolean>(true);
   const queueRef = useRef<QueuedReminderGroup[]>([]);
+  const baseTitleRef = useRef<string>(
+    typeof document !== 'undefined' ? document.title : 'DeskWell'
+  );
 
   activeBreakRef.current = activeBreak;
   isIdleRef.current = isIdle;
@@ -164,6 +312,29 @@ export function useDeskWell() {
     media.addEventListener('change', applyTheme);
     return () => media.removeEventListener('change', applyTheme);
   }, [data.settings.theme, data.settings.language]);
+
+  // Flash browser tab title while a reminder is waiting in the background
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (reminderQueue.length === 0) {
+      document.title = baseTitleRef.current;
+      return;
+    }
+    const group = reminderQueue[0];
+    const primary = group.reminders[0];
+    if (!primary) return;
+    const lang = data.settings.language;
+    const label =
+      group.reminders.length > 1
+        ? TRANSLATIONS[lang].reminderModal.mergedTitle
+        : lang === 'bn' && primary.nameBn
+          ? primary.nameBn
+          : primary.name;
+    document.title = `${primary.emoji} ${label} — ${TRANSLATIONS[lang].brandName}`;
+    return () => {
+      document.title = baseTitleRef.current;
+    };
+  }, [reminderQueue, data.settings.language]);
 
   // Helper to update today's health score whenever stats or events change
   const recomputeDayScore = useCallback(
@@ -371,7 +542,13 @@ export function useDeskWell() {
                 .map((r) => `${r.emoji} ${lang === 'bn' && r.nameBn ? r.nameBn : r.name}`)
                 .join(' · ');
 
-              notifications.sendNotification(title, body);
+              if (window.deskwellDesktop?.showReminderPopup) {
+                window.deskwellDesktop.showReminderPopup(
+                  buildReminderPopupPayload(merged, next.settings)
+                );
+              } else {
+                notifications.sendNotification(title, body);
+              }
             }, 0);
 
             // Immediately push lastFiredAt forward so it cannot re-fire every second while modal is open
@@ -407,13 +584,112 @@ export function useDeskWell() {
     };
   }, [notifications]);
 
+  // Real active-app tracking loop (Desktop Electron only, 100% offline local storage)
+  const trackAppUsageEnabled = data.settings.trackAppUsage !== false;
+  const trackWindowTitlesEnabled = data.settings.trackWindowTitles !== false;
+  useEffect(() => {
+    const getActiveApp = window.deskwellDesktop?.getActiveApp;
+    if (!getActiveApp) return;
+
+    let cancelled = false;
+
+    const pollApp = async () => {
+      if (cancelled || !isLeaderRef.current) return;
+      if (data.settings.isPaused || !trackAppUsageEnabled || isIdleRef.current || activeBreakRef.current) {
+        lastAppPollRef.current = null;
+        setCurrentActiveApp(null);
+        return;
+      }
+
+      try {
+        const info = await getActiveApp();
+        if (cancelled) return;
+        const now = Date.now();
+        if (!info || (!info.processName && !info.appName)) {
+          lastAppPollRef.current = null;
+          setCurrentActiveApp(null);
+          return;
+        }
+
+        const appName = formatFriendlyAppName(info.processName || info.appName);
+        const processName = info.processName || info.appName;
+        const windowTitle = trackWindowTitlesEnabled ? (info.windowTitle || '').trim() : '';
+        const iconDataUrl = info.iconDataUrl;
+
+        const prevPoll = lastAppPollRef.current;
+        if (prevPoll && now > prevPoll.ts && now - prevPoll.ts <= SLEEP_GAP_MS) {
+          setData((prev) => {
+            const needIconSave =
+              Boolean(iconDataUrl) && prev.appIcons?.[appName] !== iconDataUrl;
+            return {
+              ...prev,
+              appSessions: pruneOldAppSessions(
+                appendAppSessionInterval(
+                  prev.appSessions ?? [],
+                  prevPoll.appName,
+                  prevPoll.processName,
+                  prevPoll.windowTitle,
+                  prevPoll.ts,
+                  now
+                ),
+                now
+              ),
+              appIcons: needIconSave && iconDataUrl
+                ? { ...(prev.appIcons ?? {}), [appName]: iconDataUrl }
+                : prev.appIcons,
+            };
+          });
+        } else if (iconDataUrl) {
+          setData((prev) =>
+            prev.appIcons?.[appName] === iconDataUrl
+              ? prev
+              : {
+                  ...prev,
+                  appIcons: { ...(prev.appIcons ?? {}), [appName]: iconDataUrl },
+                }
+          );
+        }
+
+        lastAppPollRef.current = { appName, processName, windowTitle, ts: now };
+        setCurrentActiveApp((cur) =>
+          cur && cur.appName === appName
+            ? {
+                appName,
+                processName,
+                windowTitle,
+                startedAt: cur.startedAt,
+                iconDataUrl: iconDataUrl ?? cur.iconDataUrl,
+              }
+            : { appName, processName, windowTitle, startedAt: now, iconDataUrl }
+        );
+      } catch {
+        // Ignore transient OS polling errors
+      }
+    };
+
+    void pollApp();
+    const interval = window.setInterval(() => {
+      void pollApp();
+    }, 3_000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [data.settings.isPaused, trackAppUsageEnabled, trackWindowTitlesEnabled]);
+
   // Auto-finish break when its countdown ends
   useEffect(() => {
     if (!activeBreak) return;
     if (nowTs >= activeBreak.endsAt) {
       const finished = activeBreak;
       setActiveBreak(null);
-      playActionTick(data.settings.soundVolume, data.settings.soundMuted);
+      const ambientOn = data.settings.ambientSoundsEnabled !== false;
+      if (ambientOn) {
+        playEyeRestCompleteSound(data.settings.soundVolume, data.settings.soundMuted);
+      } else {
+        playActionTick(data.settings.soundVolume, data.settings.soundMuted);
+      }
       pushToast(TRANSLATIONS[data.settings.language].reminderModal.breakComplete, 'blue');
 
       // Log associated break reminders as done
@@ -461,7 +737,7 @@ export function useDeskWell() {
         });
       }
     }
-  }, [activeBreak, nowTs, data.settings.soundVolume, data.settings.soundMuted, data.settings.language, pushToast, recomputeDayScore]);
+  }, [activeBreak, nowTs, data.settings.ambientSoundsEnabled, data.settings.soundVolume, data.settings.soundMuted, data.settings.language, pushToast, recomputeDayScore]);
 
   // Actions
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
@@ -587,15 +863,56 @@ export function useDeskWell() {
       });
 
       if (action === 'done') {
-        playActionTick(data.settings.soundVolume, data.settings.soundMuted);
-        if (reminderList.some((r) => r.type === 'water')) {
+        const hasWater = reminderList.some((r) => r.type === 'water');
+        const hasStand = reminderList.some((r) => r.type === 'stand');
+        const hasEye = reminderList.some((r) => r.type === 'eye');
+        const ambientOn = data.settings.ambientSoundsEnabled !== false;
+        const curDay = data.dailyStats[dateKey] ?? createEmptyDailyStats(dateKey);
+
+        const hitWaterGoal =
+          hasWater && curDay.waterCount < data.settings.dailyGoals.water && curDay.waterCount + 1 >= data.settings.dailyGoals.water;
+        const hitStandGoal =
+          hasStand && curDay.standCount < data.settings.dailyGoals.stand && curDay.standCount + 1 >= data.settings.dailyGoals.stand;
+        const hitEyeGoal =
+          hasEye && curDay.eyeBreakCount < data.settings.dailyGoals.eye && curDay.eyeBreakCount + 1 >= data.settings.dailyGoals.eye;
+
+        if (hitWaterGoal || hitStandGoal || hitEyeGoal) {
+          playGoalReachedSound(data.settings.soundVolume, data.settings.soundMuted);
+          const lang = data.settings.language;
+          const msg = hitWaterGoal
+            ? TRANSLATIONS[lang].dashboard.waterGoalHitToast
+            : hitStandGoal
+              ? TRANSLATIONS[lang].dashboard.standGoalHitToast
+              : TRANSLATIONS[lang].dashboard.eyeGoalHitToast;
+          window.setTimeout(() => pushToast(msg, 'teal'), 80);
+        } else if (ambientOn && hasWater) {
+          playWaterPourSound(data.settings.soundVolume, data.settings.soundMuted);
+        } else if (ambientOn && hasEye) {
+          playEyeRestCompleteSound(data.settings.soundVolume, data.settings.soundMuted);
+        } else if (ambientOn && hasStand) {
+          playStandChime(data.settings.soundVolume, data.settings.soundMuted);
+        } else {
+          playActionTick(data.settings.soundVolume, data.settings.soundMuted);
+        }
+
+        if (hasWater) {
           setWaterPulseTick((n) => n + 1);
         }
       }
 
+      window.deskwellDesktop?.hideReminderPopup?.();
       setReminderQueue((prev) => prev.slice(1));
     },
-    [recomputeDayScore, data.settings.soundVolume, data.settings.soundMuted]
+    [
+      recomputeDayScore,
+      data.dailyStats,
+      data.settings.dailyGoals,
+      data.settings.language,
+      data.settings.ambientSoundsEnabled,
+      data.settings.soundVolume,
+      data.settings.soundMuted,
+      pushToast,
+    ]
   );
 
   const decrementWater = useCallback(() => {
@@ -780,6 +1097,7 @@ export function useDeskWell() {
           reminderList.length === 0 ? 120 : 20
         );
 
+      window.deskwellDesktop?.hideReminderPopup?.();
       setReminderQueue((prev) => prev.slice(reminderList.length > 0 ? 1 : 0));
       setActiveBreak({
         reminderIds: reminderList.map((r) => r.id),
@@ -808,17 +1126,33 @@ export function useDeskWell() {
       if (matched.length > 0) {
         logReminderAction(matched, 'done');
       }
+    } else if (data.settings.ambientSoundsEnabled !== false) {
+      playEyeRestCompleteSound(data.settings.soundVolume, data.settings.soundMuted);
     }
     pushToast(TRANSLATIONS[data.settings.language].reminderModal.breakComplete, 'blue');
-  }, [activeBreak, data.reminders, data.settings.language, logReminderAction, pushToast]);
+  }, [
+    activeBreak,
+    data.reminders,
+    data.settings.language,
+    data.settings.ambientSoundsEnabled,
+    data.settings.soundVolume,
+    data.settings.soundMuted,
+    logReminderAction,
+    pushToast,
+  ]);
 
   const triggerReminderNow = useCallback(
-    (reminder: Reminder) => {
+    (reminder: Reminder, forcePopup = false) => {
       setReminderQueue([{ reminders: [reminder], triggeredAt: Date.now() }]);
       const soundPreset = reminder.sound !== 'none' ? reminder.sound : data.settings.sound;
       playReminderSound(soundPreset, data.settings.soundVolume, data.settings.soundMuted);
+      if (forcePopup && window.deskwellDesktop?.showReminderPopup) {
+        window.deskwellDesktop.showReminderPopup(
+          buildReminderPopupPayload([reminder], data.settings, true)
+        );
+      }
     },
-    [data.settings.sound, data.settings.soundVolume, data.settings.soundMuted]
+    [data.settings]
   );
 
   const updateReminder = useCallback((id: string, patch: Partial<Reminder>) => {
@@ -868,6 +1202,49 @@ export function useDeskWell() {
     }));
   }, []);
 
+  const addManualAppSession = useCallback(
+    (input: { appName: string; windowTitle?: string; startTs: number; endTs: number }) => {
+      const cleanedName = input.appName.trim();
+      if (!cleanedName || input.endTs <= input.startTs) return;
+      const friendly = formatFriendlyAppName(cleanedName);
+      const segments = splitRangeByMidnight(input.startTs, input.endTs);
+      if (segments.length === 0) return;
+
+      const entries: AppUsageSession[] = segments.map((seg) => ({
+        id: makeId('app-manual'),
+        date: seg.date,
+        appName: friendly,
+        processName: cleanedName,
+        windowTitle: input.windowTitle?.trim() || undefined,
+        startTs: seg.startTs,
+        endTs: seg.endTs,
+      }));
+
+      setData((prev) => ({
+        ...prev,
+        appSessions: pruneOldAppSessions(
+          [...(prev.appSessions ?? []), ...entries].sort((a, b) => a.startTs - b.startTs),
+          Date.now()
+        ),
+      }));
+    },
+    []
+  );
+
+  const deleteAppSession = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      appSessions: (prev.appSessions ?? []).filter((a) => a.id !== id),
+    }));
+  }, []);
+
+  const clearAppSessionsForDate = useCallback((dateKey: string) => {
+    setData((prev) => ({
+      ...prev,
+      appSessions: (prev.appSessions ?? []).filter((a) => a.date !== dateKey),
+    }));
+  }, []);
+
   const loadDemoData = useCallback(() => {
     setData((prev) => generateDemoData(prev.settings, prev.reminders));
     pushToast(TRANSLATIONS[data.settings.language].settings.demoLoadedToast, 'teal');
@@ -912,11 +1289,16 @@ export function useDeskWell() {
   }, [data]);
 
   const importJSON = useCallback(
-    (jsonText: string) => {
+    (jsonText: string, mode: 'merge' | 'replace' = 'replace') => {
       try {
         const imported = parseImportedJSON(jsonText);
-        setData(imported);
-        pushToast(TRANSLATIONS[data.settings.language].history.importSuccess, 'teal');
+        if (mode === 'merge') {
+          setData((prev) => mergeDeskWellData(prev, imported));
+          pushToast(TRANSLATIONS[data.settings.language].history.importMergeSuccess, 'teal');
+        } else {
+          setData(imported);
+          pushToast(TRANSLATIONS[data.settings.language].history.importSuccess, 'teal');
+        }
         return true;
       } catch {
         pushToast(TRANSLATIONS[data.settings.language].history.importError, 'amber');
@@ -925,6 +1307,38 @@ export function useDeskWell() {
     },
     [data.settings.language, pushToast]
   );
+
+  // Keep refs fresh so Electron tray & popup IPC listeners only subscribe once
+  const trayHandlersRef = useRef({ quickLogWater, quickLogStand, togglePause });
+  trayHandlersRef.current = { quickLogWater, quickLogStand, togglePause };
+
+  const popupActionRef = useRef({ logReminderAction, startBreak });
+  popupActionRef.current = { logReminderAction, startBreak };
+
+  useEffect(() => {
+    const unsubscribeTray = window.deskwellDesktop?.onTrayAction?.((action) => {
+      if (action === 'water') trayHandlersRef.current.quickLogWater();
+      else if (action === 'stand') trayHandlersRef.current.quickLogStand();
+      else if (action === 'toggle-pause') trayHandlersRef.current.togglePause();
+    });
+    const unsubscribePopup = window.deskwellDesktop?.onReminderAction?.((msg) => {
+      const current = queueRef.current[0];
+      if (!current || current.reminders.length === 0) return;
+      if (msg.action === 'start-break') {
+        popupActionRef.current.startBreak(current.reminders);
+      } else {
+        popupActionRef.current.logReminderAction(
+          current.reminders,
+          msg.action,
+          msg.snoozeMinutes
+        );
+      }
+    });
+    return () => {
+      unsubscribeTray?.();
+      unsubscribePopup?.();
+    };
+  }, []);
 
   const todayKey = getLocalDateKey(nowTs);
   const todayStats = useMemo(
@@ -946,6 +1360,8 @@ export function useDeskWell() {
     nowTs,
     isIdle,
     usingNativeApi,
+    hasDesktopAppTracker,
+    currentActiveApp,
     isLeader,
     takeLeadership,
     inWorkingHoursNow,
@@ -953,6 +1369,7 @@ export function useDeskWell() {
     activeBreak,
     waterPulseTick,
     toasts,
+    pushToast,
     dismissToast,
     notifications,
     updateSettings,
@@ -973,6 +1390,9 @@ export function useDeskWell() {
     updateReminder,
     addCustomReminder,
     deleteReminder,
+    addManualAppSession,
+    deleteAppSession,
+    clearAppSessionsForDate,
     loadDemoData,
     resetDefaults,
     clearAllData,

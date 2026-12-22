@@ -1,11 +1,176 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, shell, nativeImage, screen, dialog } = require('electron');
+const { spawn, execFile } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 
+// Capture OS default userData path BEFORE any custom redirection
+const DEFAULT_USER_DATA_DIR = app.getPath('userData');
+const STORAGE_POINTER_FILE = path.join(DEFAULT_USER_DATA_DIR, 'storage-location.json');
+let activeDataDir = DEFAULT_USER_DATA_DIR;
+let pendingStorageDir = null;
+
+function readSavedCustomDataDir() {
+  try {
+    if (!fs.existsSync(STORAGE_POINTER_FILE)) return null;
+    const raw = JSON.parse(fs.readFileSync(STORAGE_POINTER_FILE, 'utf8'));
+    if (raw && typeof raw.dataDir === 'string' && raw.dataDir.trim()) {
+      return path.resolve(raw.dataDir.trim());
+    }
+  } catch {
+    // Ignore corrupt pointer file
+  }
+  return null;
+}
+
+function ensureWritableDirectory(dirPath) {
+  try {
+    fs.mkdirSync(dirPath, { recursive: true });
+    const probe = path.join(dirPath, `.deskwell-write-test-${Date.now()}`);
+    fs.writeFileSync(probe, 'ok', 'utf8');
+    fs.unlinkSync(probe);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Redirect Chromium userData, sessionData, Local Storage & cache BEFORE app is ready
+const savedCustomDir = readSavedCustomDataDir();
+if (savedCustomDir && savedCustomDir !== DEFAULT_USER_DATA_DIR && ensureWritableDirectory(savedCustomDir)) {
+  try {
+    activeDataDir = savedCustomDir;
+    app.setPath('userData', activeDataDir);
+    app.setPath('sessionData', activeDataDir);
+    app.setPath('cache', path.join(activeDataDir, 'cache'));
+  } catch {
+    activeDataDir = DEFAULT_USER_DATA_DIR;
+  }
+}
+
+function getDiskFreeBytes(targetDir) {
+  try {
+    if (typeof fs.statfsSync === 'function') {
+      const checkPath = fs.existsSync(targetDir) ? targetDir : path.dirname(targetDir);
+      const stats = fs.statfsSync(checkPath);
+      return Number(stats.bavail) * Number(stats.bsize);
+    }
+  } catch {
+    // Non-fatal on older runtimes
+  }
+  return null;
+}
+
+function hasExistingDeskWellData(dirPath) {
+  try {
+    if (!dirPath || !fs.existsSync(dirPath)) return false;
+    const levelDbDir = path.join(dirPath, 'Local Storage', 'leveldb');
+    if (fs.existsSync(levelDbDir)) {
+      const files = fs.readdirSync(levelDbDir);
+      if (files.some((name) => name === 'CURRENT' || name.endsWith('.ldb') || name.endsWith('.log'))) {
+        return true;
+      }
+    }
+    const iconCacheFile = path.join(dirPath, 'app-icons-cache.json');
+    if (fs.existsSync(iconCacheFile) && fs.statSync(iconCacheFile).size > 2) {
+      return true;
+    }
+  } catch {
+    // Treat unreadable paths cautiously as non-empty if folder has contents
+  }
+  return false;
+}
+
+function copyIfMissing(src, dest) {
+  try {
+    if (!fs.existsSync(src) || fs.existsSync(dest)) return;
+    if (path.resolve(src) === path.resolve(dest)) return;
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.cpSync(src, dest, { recursive: true, force: false, errorOnExist: false });
+  } catch {
+    // Best-effort migration without overwriting existing files
+  }
+}
+
+function migrateEssentialData(fromDir, toDir) {
+  if (!fromDir || !toDir || path.resolve(fromDir) === path.resolve(toDir)) return;
+  copyIfMissing(path.join(fromDir, 'app-icons-cache.json'), path.join(toDir, 'app-icons-cache.json'));
+  copyIfMissing(path.join(fromDir, 'Local Storage'), path.join(toDir, 'Local Storage'));
+  copyIfMissing(path.join(fromDir, 'autostart-initialized.json'), path.join(toDir, 'autostart-initialized.json'));
+}
+
+function normalizeSelectedDataDir(selectedPath) {
+  const resolved = path.resolve(selectedPath);
+  const parsed = path.parse(resolved);
+  // If user selected a bare drive root (e.g. D:\), create a clean DeskWellData subfolder
+  if (resolved === parsed.root) {
+    return path.join(resolved, 'DeskWellData');
+  }
+  return resolved;
+}
+
 let mainWindow = null;
+let popupWindow = null;
+let pendingPopupPayload = null;
 let tray = null;
 let isQuitting = false;
+let winTrackerProc = null;
+let winTrackerQueue = [];
+let winTrackerBuffer = '';
+let winTrackerBroken = false;
+let activeAppPollInFlight = false;
+const appIconCache = new Map();
+let iconCacheLoaded = false;
+let iconCacheSaveTimer = null;
+const MAX_DISK_ICON_CACHE = 120;
+const ICON_CACHE_PATH = () => path.join(app.getPath('userData'), 'app-icons-cache.json');
+
+function loadIconCacheFromDisk() {
+  if (iconCacheLoaded) return;
+  iconCacheLoaded = true;
+  try {
+    const file = ICON_CACHE_PATH();
+    if (!fs.existsSync(file)) return;
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (raw && typeof raw === 'object') {
+      for (const [key, val] of Object.entries(raw)) {
+        if (typeof val === 'string' && val.startsWith('data:image/')) {
+          appIconCache.set(key, val);
+        }
+      }
+    }
+  } catch {
+    // Non-fatal if cache file is unreadable
+  }
+}
+
+function flushIconCacheToDisk() {
+  if (iconCacheSaveTimer) {
+    clearTimeout(iconCacheSaveTimer);
+    iconCacheSaveTimer = null;
+  }
+  try {
+    const entries = Array.from(appIconCache.entries()).filter(
+      ([, val]) => typeof val === 'string' && val.startsWith('data:image/')
+    );
+    if (entries.length === 0) return;
+    const trimmed = entries.slice(-MAX_DISK_ICON_CACHE);
+    const obj = Object.fromEntries(trimmed);
+    const file = ICON_CACHE_PATH();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(obj), 'utf8');
+  } catch {
+    // Ignore write failures gracefully
+  }
+}
+
+function scheduleIconCacheSave() {
+  if (iconCacheSaveTimer) return;
+  iconCacheSaveTimer = setTimeout(() => {
+    iconCacheSaveTimer = null;
+    flushIconCacheToDisk();
+  }, 1500);
+}
 
 const FIRST_RUN_FLAG = () => path.join(app.getPath('userData'), 'autostart-initialized.json');
 
@@ -22,6 +187,11 @@ function getAppIconPath() {
 
 function getAutoStartEnabled() {
   try {
+    const withArgs = app.getLoginItemSettings({
+      path: process.execPath,
+      args: ['--hidden'],
+    });
+    if (withArgs.openAtLogin) return true;
     return Boolean(app.getLoginItemSettings().openAtLogin);
   } catch {
     return false;
@@ -68,6 +238,107 @@ function showMainWindow() {
   mainWindow.focus();
 }
 
+function positionPopupCenter(win, width, height) {
+  try {
+    const cursor = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cursor);
+    const area = display.workArea;
+    const x = Math.round(area.x + (area.width - width) / 2);
+    const y = Math.round(area.y + (area.height - height) / 2);
+    win.setBounds({ x, y, width, height });
+  } catch {
+    win.center();
+  }
+}
+
+function computePopupHeight(payload) {
+  let height = 370;
+  if (payload && payload.hasBreakEligible) height += 46;
+  if (payload && Array.isArray(payload.items) && payload.items.length > 1) {
+    height += Math.min(4, payload.items.length) * 34 + 12;
+  }
+  return height;
+}
+
+function hideReminderPopup() {
+  pendingPopupPayload = null;
+  if (popupWindow && !popupWindow.isDestroyed()) {
+    popupWindow.hide();
+  }
+}
+
+function revealPopupWithPayload(payload) {
+  if (!popupWindow || popupWindow.isDestroyed() || !payload) return;
+  const width = 436;
+  const height = computePopupHeight(payload);
+  positionPopupCenter(popupWindow, width, height);
+  popupWindow.webContents.send('deskwell:popup-data', payload);
+  popupWindow.setAlwaysOnTop(true, 'screen-saver');
+  try {
+    popupWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  } catch {
+    // Not supported on all OS versions
+  }
+  popupWindow.show();
+  popupWindow.moveTop();
+  popupWindow.focus();
+}
+
+function showReminderPopup(payload) {
+  if (!payload || typeof payload !== 'object') return;
+  pendingPopupPayload = payload;
+
+  // If the main DeskWell window is already visible & focused, the in-app modal handles it cleanly
+  const mainIsFront =
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    mainWindow.isVisible() &&
+    !mainWindow.isMinimized() &&
+    mainWindow.isFocused();
+
+  if (mainIsFront && !payload.force) {
+    return;
+  }
+
+  const width = 436;
+  const height = computePopupHeight(payload);
+
+  if (popupWindow && !popupWindow.isDestroyed()) {
+    revealPopupWithPayload(payload);
+    return;
+  }
+
+  popupWindow = new BrowserWindow({
+    width,
+    height,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    title: 'DeskWell Reminder',
+    icon: getAppIconPath(),
+    webPreferences: {
+      preload: path.join(__dirname, 'popup-preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+
+  popupWindow.loadFile(path.join(__dirname, 'reminder-popup.html'));
+
+  popupWindow.on('closed', () => {
+    popupWindow = null;
+  });
+}
+
 function createWindow() {
   const iconPath = getAppIconPath();
 
@@ -86,6 +357,8 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // Keep reminder timers accurate even when minimized or hidden in tray
+      backgroundThrottling: false,
     },
   });
 
@@ -119,6 +392,12 @@ function createWindow() {
   });
 }
 
+function sendTrayAction(action) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('deskwell:tray-action', action);
+  }
+}
+
 function rebuildTrayMenu() {
   if (!tray) return;
   const autoStart = getAutoStartEnabled();
@@ -126,6 +405,19 @@ function rebuildTrayMenu() {
     {
       label: 'Open DeskWell',
       click: () => showMainWindow(),
+    },
+    { type: 'separator' },
+    {
+      label: 'Log water (+1 glass)',
+      click: () => sendTrayAction('water'),
+    },
+    {
+      label: 'Log stand-up (+1)',
+      click: () => sendTrayAction('stand'),
+    },
+    {
+      label: 'Pause / Resume tracking',
+      click: () => sendTrayAction('toggle-pause'),
     },
     { type: 'separator' },
     {
@@ -159,6 +451,367 @@ function createTray() {
   rebuildTrayMenu();
 }
 
+const WIN_ACTIVE_APP_SCRIPT = `
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Drawing -ErrorAction SilentlyContinue
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public class DeskWellWin32 {
+  public delegate bool EnumChildProc(IntPtr hwnd, IntPtr lParam);
+  [DllImport("user32.dll")]
+  public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")]
+  public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+  [DllImport("user32.dll")]
+  public static extern bool EnumChildWindows(IntPtr hWndParent, EnumChildProc lpEnumFunc, IntPtr lParam);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern bool QueryFullProcessImageName(IntPtr hProcess, int dwFlags, StringBuilder lpExeName, ref int lpdwSize);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern bool CloseHandle(IntPtr hObject);
+
+  public static string GetExePath(uint pid) {
+    IntPtr hProc = OpenProcess(0x1000, false, pid);
+    if (hProc == IntPtr.Zero) return "";
+    try {
+      StringBuilder sb = new StringBuilder(1024);
+      int size = sb.Capacity;
+      if (QueryFullProcessImageName(hProc, 0, sb, ref size)) {
+        return sb.ToString();
+      }
+      return "";
+    } finally {
+      CloseHandle(hProc);
+    }
+  }
+
+  public static uint ResolveRealChildPid(IntPtr parentHwnd, uint parentPid) {
+    uint found = parentPid;
+    EnumChildWindows(parentHwnd, (child, lp) => {
+      uint childPid = 0;
+      GetWindowThreadProcessId(child, out childPid);
+      if (childPid > 0 && childPid != parentPid) {
+        found = childPid;
+        return false;
+      }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+}
+"@
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  try {
+    if ($line.StartsWith("ICON:")) {
+      $targetPath = $line.Substring(5).Trim()
+      $dataUrl = ""
+      if ($targetPath -and (Test-Path -LiteralPath $targetPath)) {
+        $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($targetPath)
+        if ($ico) {
+          $bmp = $ico.ToBitmap()
+          $ms = New-Object System.IO.MemoryStream
+          $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+          $dataUrl = "data:image/png;base64," + [Convert]::ToBase64String($ms.ToArray())
+          $ms.Dispose()
+          $bmp.Dispose()
+          $ico.Dispose()
+        }
+      }
+      [Console]::Out.WriteLine((@{ iconDataUrl = $dataUrl } | ConvertTo-Json -Compress))
+      continue
+    }
+
+    $hwnd = [DeskWellWin32]::GetForegroundWindow()
+    if ($hwnd -eq [IntPtr]::Zero) {
+      [Console]::Out.WriteLine("{}")
+      continue
+    }
+    [uint32]$procId = 0
+    [DeskWellWin32]::GetWindowThreadProcessId($hwnd, [ref]$procId) | Out-Null
+    $sb = New-Object System.Text.StringBuilder 512
+    [DeskWellWin32]::GetWindowText($hwnd, $sb, 512) | Out-Null
+    $title = $sb.ToString()
+    $procName = ""
+    $exePath = ""
+    if ($procId -gt 0) {
+      $p = Get-Process -Id $procId -ErrorAction SilentlyContinue
+      if ($p) {
+        $procName = $p.ProcessName
+        if ($procName -eq "ApplicationFrameHost") {
+          $realPid = [DeskWellWin32]::ResolveRealChildPid($hwnd, $procId)
+          if ($realPid -ne $procId) {
+            $rp = Get-Process -Id $realPid -ErrorAction SilentlyContinue
+            if ($rp) {
+              $procId = $realPid
+              $p = $rp
+              $procName = $rp.ProcessName
+            }
+          }
+        }
+        $exePath = [DeskWellWin32]::GetExePath($procId)
+        if (-not $exePath) {
+          try { $exePath = $p.Path } catch {}
+        }
+      }
+    }
+    $obj = @{ processName = $procName; windowTitle = $title; exePath = $exePath }
+    [Console]::Out.WriteLine(($obj | ConvertTo-Json -Compress))
+  } catch {
+    [Console]::Out.WriteLine("{}")
+  }
+}
+`;
+
+function stopWindowsTracker() {
+  if (winTrackerProc) {
+    try {
+      winTrackerProc.kill();
+    } catch {
+      // Ignore
+    }
+    winTrackerProc = null;
+  }
+  while (winTrackerQueue.length > 0) {
+    const resolve = winTrackerQueue.shift();
+    resolve(null);
+  }
+}
+
+function flushWinTrackerBuffer() {
+  let newlineIdx = winTrackerBuffer.indexOf('\n');
+  while (newlineIdx !== -1) {
+    const line = winTrackerBuffer.slice(0, newlineIdx).trim();
+    winTrackerBuffer = winTrackerBuffer.slice(newlineIdx + 1);
+    const resolve = winTrackerQueue.shift();
+    if (resolve) {
+      try {
+        const parsed = line ? JSON.parse(line) : null;
+        if (parsed && typeof parsed.iconDataUrl === 'string') {
+          resolve({ iconDataUrl: parsed.iconDataUrl });
+        } else if (parsed && typeof parsed.processName === 'string' && parsed.processName.trim()) {
+          const procName = parsed.processName.trim();
+          const exePath = typeof parsed.exePath === 'string' ? parsed.exePath.trim() : '';
+          resolve({
+            appName: procName,
+            processName: procName,
+            windowTitle: typeof parsed.windowTitle === 'string' ? parsed.windowTitle.trim() : '',
+            exePath,
+          });
+        } else {
+          resolve(null);
+        }
+      } catch {
+        resolve(null);
+      }
+    }
+    newlineIdx = winTrackerBuffer.indexOf('\n');
+  }
+}
+
+function ensureWindowsTracker() {
+  if (winTrackerBroken) return null;
+  if (winTrackerProc && !winTrackerProc.killed) return winTrackerProc;
+  try {
+    const encoded = Buffer.from(WIN_ACTIVE_APP_SCRIPT, 'utf16le').toString('base64');
+    winTrackerProc = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+      { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }
+    );
+    winTrackerBuffer = '';
+    winTrackerProc.stdout.setEncoding('utf8');
+    winTrackerProc.stdout.on('data', (chunk) => {
+      winTrackerBuffer += chunk;
+      flushWinTrackerBuffer();
+    });
+    winTrackerProc.on('error', () => {
+      winTrackerBroken = true;
+      stopWindowsTracker();
+    });
+    winTrackerProc.on('exit', () => {
+      winTrackerProc = null;
+      while (winTrackerQueue.length > 0) {
+        const resolve = winTrackerQueue.shift();
+        resolve(null);
+      }
+    });
+    return winTrackerProc;
+  } catch {
+    winTrackerBroken = true;
+    return null;
+  }
+}
+
+function sendWinTrackerCommand(commandLine, timeoutMs = 4000) {
+  return new Promise((resolve) => {
+    const proc = ensureWindowsTracker();
+    if (!proc || !proc.stdin || !proc.stdin.writable) {
+      resolve(null);
+      return;
+    }
+    let settled = false;
+    const done = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    let wrapped = null;
+    const timer = setTimeout(() => {
+      if (wrapped) {
+        const idx = winTrackerQueue.indexOf(wrapped);
+        if (idx !== -1) winTrackerQueue.splice(idx, 1);
+      }
+      done(null);
+    }, timeoutMs);
+    wrapped = (val) => {
+      clearTimeout(timer);
+      done(val);
+    };
+    winTrackerQueue.push(wrapped);
+    try {
+      proc.stdin.write(`${commandLine}\n`);
+    } catch {
+      clearTimeout(timer);
+      const idx = winTrackerQueue.indexOf(wrapped);
+      if (idx !== -1) winTrackerQueue.splice(idx, 1);
+      done(null);
+    }
+  });
+}
+
+function getActiveAppWindows() {
+  return sendWinTrackerCommand('POLL', 4000);
+}
+
+function getActiveAppMac() {
+  return new Promise((resolve) => {
+    const script =
+      'tell application "System Events" to set frontApp to first application process whose frontmost is true\n' +
+      'tell application "System Events" to set appName to name of frontApp\n' +
+      'set appPath to ""\n' +
+      'try\n' +
+      'set appPath to POSIX path of (path to application appName)\n' +
+      'end try\n' +
+      'set winTitle to ""\n' +
+      'try\n' +
+      'tell application "System Events" to set winTitle to name of front window of frontApp\n' +
+      'end try\n' +
+      'return appName & "|||" & winTitle & "|||" & appPath';
+    execFile('osascript', ['-e', script], { timeout: 1400 }, (err, stdout) => {
+      if (err || !stdout) return resolve(null);
+      const [appName = '', windowTitle = '', exePath = ''] = String(stdout).trim().split('|||');
+      if (!appName.trim()) return resolve(null);
+      resolve({
+        appName: appName.trim(),
+        processName: appName.trim(),
+        windowTitle: windowTitle.trim(),
+        exePath: exePath.trim(),
+      });
+    });
+  });
+}
+
+function getActiveAppLinux() {
+  return new Promise((resolve) => {
+    execFile('xdotool', ['getactivewindow', 'getwindowname'], { timeout: 1000 }, (err, stdout) => {
+      if (err || !stdout) return resolve(null);
+      const title = String(stdout).trim();
+      if (!title) return resolve(null);
+      const parts = title.split(/\s[-—]\s/);
+      const guess = parts[parts.length - 1] || title;
+      execFile('xdotool', ['getactivewindow', 'getwindowpid'], { timeout: 600 }, (pidErr, pidOut) => {
+        let exePath = '';
+        if (!pidErr && pidOut) {
+          const pid = String(pidOut).trim();
+          if (/^\d+$/.test(pid)) {
+            try {
+              exePath = fs.readlinkSync(`/proc/${pid}/exe`);
+            } catch {
+              exePath = '';
+            }
+          }
+        }
+        resolve({
+          appName: guess.slice(0, 48),
+          processName: guess.slice(0, 48),
+          windowTitle: title,
+          exePath,
+        });
+      });
+    });
+  });
+}
+
+async function resolveExeIconDataUrl(exePath) {
+  if (!exePath) return undefined;
+  loadIconCacheFromDisk();
+  const cacheKey = exePath.toLowerCase();
+  if (appIconCache.has(cacheKey)) {
+    const cached = appIconCache.get(cacheKey);
+    return cached || undefined;
+  }
+
+  let dataUrl = '';
+  // Primary: Electron's cross-platform native icon extractor (fast, sharp)
+  try {
+    const img = await app.getFileIcon(exePath, { size: 'large' });
+    if (img && !img.isEmpty()) {
+      dataUrl = img.resize({ width: 40, height: 40 }).toDataURL();
+    }
+  } catch {
+    dataUrl = '';
+  }
+
+  // Secondary fallback on Windows: System.Drawing ExtractAssociatedIcon for portable/edge-case EXEs
+  if (!dataUrl && process.platform === 'win32') {
+    try {
+      const res = await sendWinTrackerCommand(`ICON:${exePath}`, 2000);
+      if (res && typeof res.iconDataUrl === 'string' && res.iconDataUrl.startsWith('data:image/')) {
+        dataUrl = res.iconDataUrl;
+      }
+    } catch {
+      dataUrl = '';
+    }
+  }
+
+  if (dataUrl) {
+    appIconCache.set(cacheKey, dataUrl);
+    scheduleIconCacheSave();
+    return dataUrl;
+  }
+
+  appIconCache.set(cacheKey, null);
+  return undefined;
+}
+
+async function getCurrentActiveApp() {
+  if (activeAppPollInFlight) return null;
+  activeAppPollInFlight = true;
+  try {
+    let info = null;
+    if (process.platform === 'win32') info = await getActiveAppWindows();
+    else if (process.platform === 'darwin') info = await getActiveAppMac();
+    else if (process.platform === 'linux') info = await getActiveAppLinux();
+    if (!info || !info.appName) return null;
+    const iconDataUrl = info.exePath ? await resolveExeIconDataUrl(info.exePath) : undefined;
+    return {
+      appName: info.appName,
+      processName: info.processName,
+      windowTitle: info.windowTitle,
+      ...(iconDataUrl ? { iconDataUrl } : {}),
+    };
+  } catch {
+    return null;
+  } finally {
+    activeAppPollInFlight = false;
+  }
+}
+
 function registerIpcHandlers() {
   ipcMain.handle('deskwell:get-idle-time', () => {
     try {
@@ -172,6 +825,10 @@ function registerIpcHandlers() {
     return Math.floor(os.uptime());
   });
 
+  ipcMain.handle('deskwell:get-active-app', () => {
+    return getCurrentActiveApp();
+  });
+
   ipcMain.handle('deskwell:get-autostart', () => {
     return getAutoStartEnabled();
   });
@@ -180,6 +837,144 @@ function registerIpcHandlers() {
     const updated = setAutoStartEnabled(enabled);
     rebuildTrayMenu();
     return updated;
+  });
+
+  ipcMain.handle('deskwell:get-storage-info', () => {
+    const current = pendingStorageDir || activeDataDir;
+    return {
+      dataDir: current,
+      defaultDataDir: DEFAULT_USER_DATA_DIR,
+      isCustom: path.resolve(current) !== path.resolve(DEFAULT_USER_DATA_DIR),
+      freeBytes: getDiskFreeBytes(current),
+    };
+  });
+
+  ipcMain.handle('deskwell:choose-storage-folder', async () => {
+    try {
+      const parentWin = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+      const result = await dialog.showOpenDialog(parentWin, {
+        title: 'Choose DeskWell Data & Cache Folder',
+        defaultPath: pendingStorageDir || activeDataDir,
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+        return { ok: false, canceled: true };
+      }
+
+      const targetDir = normalizeSelectedDataDir(result.filePaths[0]);
+      if (!ensureWritableDirectory(targetDir)) {
+        return {
+          ok: false,
+          error: 'Selected folder is not writable. Please pick another drive or folder.',
+        };
+      }
+
+      const isCustom = path.resolve(targetDir) !== path.resolve(DEFAULT_USER_DATA_DIR);
+      const isDifferentFromActive = path.resolve(targetDir) !== path.resolve(activeDataDir);
+      let reusedExisting = false;
+
+      if (isDifferentFromActive) {
+        reusedExisting = hasExistingDeskWellData(targetDir);
+        if (!reusedExisting) {
+          migrateEssentialData(activeDataDir, targetDir);
+        }
+      }
+
+      fs.mkdirSync(path.dirname(STORAGE_POINTER_FILE), { recursive: true });
+      if (isCustom) {
+        fs.writeFileSync(
+          STORAGE_POINTER_FILE,
+          JSON.stringify({ dataDir: targetDir, updatedAt: new Date().toISOString() }, null, 2),
+          'utf8'
+        );
+      } else if (fs.existsSync(STORAGE_POINTER_FILE)) {
+        fs.unlinkSync(STORAGE_POINTER_FILE);
+      }
+
+      pendingStorageDir = targetDir;
+      return {
+        ok: true,
+        dataDir: targetDir,
+        isCustom,
+        requiresRestart: isDifferentFromActive,
+        reusedExisting,
+      };
+    } catch {
+      return { ok: false, error: 'Could not update storage folder.' };
+    }
+  });
+
+  ipcMain.handle('deskwell:reset-storage-folder', () => {
+    try {
+      const isDifferentFromActive = path.resolve(activeDataDir) !== path.resolve(DEFAULT_USER_DATA_DIR);
+      let reusedExisting = false;
+
+      if (isDifferentFromActive) {
+        reusedExisting = hasExistingDeskWellData(DEFAULT_USER_DATA_DIR);
+        if (!reusedExisting) {
+          migrateEssentialData(activeDataDir, DEFAULT_USER_DATA_DIR);
+        }
+      }
+
+      if (fs.existsSync(STORAGE_POINTER_FILE)) {
+        fs.unlinkSync(STORAGE_POINTER_FILE);
+      }
+      pendingStorageDir = DEFAULT_USER_DATA_DIR;
+      return {
+        ok: true,
+        dataDir: DEFAULT_USER_DATA_DIR,
+        isCustom: false,
+        requiresRestart: isDifferentFromActive,
+        reusedExisting,
+      };
+    } catch {
+      return { ok: false, error: 'Could not reset storage folder.' };
+    }
+  });
+
+  ipcMain.handle('deskwell:open-storage-folder', async () => {
+    try {
+      const target = pendingStorageDir || activeDataDir;
+      fs.mkdirSync(target, { recursive: true });
+      const err = await shell.openPath(target);
+      return !err;
+    } catch {
+      return false;
+    }
+  });
+
+  ipcMain.on('deskwell:relaunch-app', () => {
+    isQuitting = true;
+    app.relaunch();
+    app.exit(0);
+  });
+
+  ipcMain.on('deskwell:show-reminder-popup', (_event, payload) => {
+    showReminderPopup(payload);
+  });
+
+  ipcMain.on('deskwell:hide-reminder-popup', () => {
+    hideReminderPopup();
+  });
+
+  ipcMain.on('deskwell:popup-ready', () => {
+    if (pendingPopupPayload) {
+      revealPopupWithPayload(pendingPopupPayload);
+    }
+  });
+
+  ipcMain.on('deskwell:popup-action', (_event, msg) => {
+    hideReminderPopup();
+    if (!msg || typeof msg !== 'object') return;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('deskwell:reminder-action', {
+        action: msg.action,
+        snoozeMinutes: msg.snoozeMinutes,
+      });
+    }
+    if (msg.action === 'start-break') {
+      showMainWindow();
+    }
   });
 }
 
@@ -211,6 +1006,12 @@ if (!gotSingleInstanceLock) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    if (iconCacheSaveTimer) flushIconCacheToDisk();
+    stopWindowsTracker();
+    if (popupWindow && !popupWindow.isDestroyed()) {
+      popupWindow.destroy();
+      popupWindow = null;
+    }
   });
 
   app.on('activate', () => {

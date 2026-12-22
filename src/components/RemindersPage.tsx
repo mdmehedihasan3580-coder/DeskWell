@@ -539,6 +539,38 @@ export function RemindersPage({
             </div>
 
             <div className="mt-5 space-y-4">
+              {!editing && (
+                <div>
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    {t.presetsTitle}
+                  </span>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {[
+                      { emoji: '🪑', label: t.presetPosture, interval: 45, breakSec: 30 },
+                      { emoji: '🍵', label: t.presetTea, interval: 120, breakSec: 300 },
+                      { emoji: '🍽️', label: t.presetLunch, interval: 240, breakSec: 600 },
+                      { emoji: '🤲', label: t.presetWrist, interval: 60, breakSec: 45 },
+                      { emoji: '🌙', label: t.presetWindDown, interval: 180, breakSec: 300 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setName(preset.label);
+                          setEmoji(preset.emoji);
+                          setIntervalMinutes(preset.interval);
+                          setBreakDurationSeconds(preset.breakSec);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-slate-50/80 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50/70 hover:text-teal-800 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-200 dark:hover:border-teal-700 dark:hover:bg-teal-950/40"
+                      >
+                        <span aria-hidden="true">{preset.emoji}</span>
+                        <span>{preset.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <label className="block">
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                   {t.nameLabel}

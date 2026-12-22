@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AppWindow,
   BarChart3,
   BellOff,
   BellRing,
@@ -38,6 +39,7 @@ const NAV_ITEMS: Array<{ id: NavPage; icon: React.ComponentType<{ className?: st
   { id: 'dashboard', icon: LayoutDashboard },
   { id: 'reminders', icon: BellRing },
   { id: 'timeline', icon: Clock },
+  { id: 'apps', icon: AppWindow },
   { id: 'history', icon: BarChart3 },
   { id: 'settings', icon: Settings },
 ];
@@ -80,6 +82,18 @@ export function Layout({
     observer.observe(root, { attributes: true, attributeFilter: ['class'] });
     return () => observer.disconnect();
   }, [settings.theme]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const syncPeriod = () => {
+      const hour = new Date().getHours();
+      const period = hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 18 ? 'afternoon' : 'evening';
+      root.setAttribute('data-period', period);
+    };
+    syncPeriod();
+    const interval = window.setInterval(syncPeriod, 5 * 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   const scoreRatio = Math.max(0, Math.min(1, todayStats.score / 100));
 
@@ -328,7 +342,7 @@ export function Layout({
         aria-label="Mobile navigation"
         className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200/80 bg-white/90 px-1.5 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#0E1514]/92 md:hidden"
       >
-        <div className="grid grid-cols-5 gap-0.5">
+        <div className="grid grid-cols-6 gap-0.5">
           {NAV_ITEMS.map(({ id, icon: Icon }) => {
             const active = activePage === id;
             return (

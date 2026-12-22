@@ -6,6 +6,7 @@ export interface Translations {
     dashboard: string;
     reminders: string;
     timeline: string;
+    apps: string;
     history: string;
     settings: string;
   };
@@ -75,6 +76,18 @@ export interface Translations {
     eyeLoggedToast: string;
     pcUptimeLabel: string;
     limitProgressLabel: string;
+    focusTitle: string;
+    focusSubtitle: string;
+    focusStart: string;
+    focusPause: string;
+    focusReset: string;
+    focusComplete: string;
+    focusBreakBtn: string;
+    focusMinutesShort: string;
+    waterGoalHitToast: string;
+    standGoalHitToast: string;
+    eyeGoalHitToast: string;
+    quickEyeBreakLabel: string;
   };
   reminders: {
     title: string;
@@ -102,6 +115,12 @@ export interface Translations {
     breakLengthLabel: string;
     createTitle: string;
     editTitle: string;
+    presetsTitle: string;
+    presetPosture: string;
+    presetTea: string;
+    presetLunch: string;
+    presetWrist: string;
+    presetWindDown: string;
     smartRulesTitle: string;
     workingHoursLabel: string;
     workingHoursDesc: string;
@@ -182,6 +201,73 @@ export interface Translations {
     typeActive: string;
     typeIdle: string;
     typeBreak: string;
+    tapToInspect: string;
+    dayHabitsTitle: string;
+    zoomIn: string;
+    zoomOut: string;
+    resetZoom: string;
+    zoomHint: string;
+    jumpToSession: string;
+    modeSelect: string;
+    modePan: string;
+    selectionTitle: string;
+    selectionTotal: string;
+    selectionMinutes: string;
+    selectionOff: string;
+    selectionSegments: string;
+    selectionZoomBtn: string;
+    selectionClearBtn: string;
+  };
+  apps: {
+    title: string;
+    subtitle: string;
+    prevDay: string;
+    nextDay: string;
+    today: string;
+    liveNow: string;
+    trackingOn: string;
+    trackingOff: string;
+    titlesOn: string;
+    titlesOff: string;
+    desktopNoteTitle: string;
+    desktopNoteBody: string;
+    totalAppTime: string;
+    appsUsed: string;
+    topApp: string;
+    longestSession: string;
+    breakdownTitle: string;
+    chartTitle: string;
+    dayStripTitle: string;
+    sessionsTitle: string;
+    searchPlaceholder: string;
+    filterAllApps: string;
+    clearFilter: string;
+    sortNewest: string;
+    sortOldest: string;
+    sortLongest: string;
+    colApp: string;
+    colStart: string;
+    colEnd: string;
+    colDuration: string;
+    sessionsCount: string;
+    firstActive: string;
+    lastActive: string;
+    noDataTitle: string;
+    noDataBody: string;
+    loadDemo: string;
+    addManual: string;
+    manualTitle: string;
+    manualAppPlaceholder: string;
+    manualWindowPlaceholder: string;
+    manualStart: string;
+    manualEnd: string;
+    manualSave: string;
+    manualCancel: string;
+    manualInvalid: string;
+    clearDay: string;
+    clearDayConfirm: string;
+    deleteSession: string;
+    ofDay: string;
   };
   history: {
     title: string;
@@ -207,6 +293,13 @@ export interface Translations {
     exportCsv: string;
     exportJson: string;
     importJson: string;
+    exportWeeklyCard: string;
+    weeklyCardDownloaded: string;
+    importChoiceTitle: string;
+    importChoiceBody: string;
+    importMergeBtn: string;
+    importReplaceBtn: string;
+    importMergeSuccess: string;
     clearAll: string;
     clearConfirmTitle: string;
     clearConfirmBody: string;
@@ -244,6 +337,11 @@ export interface Translations {
     volumeLabel: string;
     muteAllLabel: string;
     previewSound: string;
+    ambientSoundsLabel: string;
+    ambientSoundsDesc: string;
+    previewWaterSound: string;
+    previewEyeSound: string;
+    desktopPopupNotifNote: string;
     notificationsTitle: string;
     notifGranted: string;
     notifDenied: string;
@@ -296,8 +394,26 @@ export interface Translations {
   onboarding: {
     stepOf: string;
     welcomeTitle: string;
+    welcomeBadge: string;
     welcomeDesc: string;
+    welcomeHighlight1: string;
+    welcomeHighlight2: string;
+    welcomeHighlight3: string;
+    welcomeToast: string;
     chooseLangLabel: string;
+    storageTitle: string;
+    storageDesc: string;
+    storageCurrentLabel: string;
+    storageCustomBadge: string;
+    storageDefaultBadge: string;
+    storageFreeSpace: string;
+    storageChooseBtn: string;
+    storageOpenBtn: string;
+    storageResetBtn: string;
+    storageRestartHint: string;
+    storageExistingReusedHint: string;
+    storageRestartBtn: string;
+    storageWebNote: string;
     step2Title: string;
     step2Desc: string;
     step3Title: string;
@@ -329,6 +445,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       dashboard: 'Dashboard',
       reminders: 'Reminders',
       timeline: 'Timeline',
+      apps: 'Apps',
       history: 'History',
       settings: 'Settings',
     },
@@ -398,6 +515,18 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       eyeLoggedToast: 'Eye break logged! Great care for your eyes.',
       pcUptimeLabel: 'PC on',
       limitProgressLabel: 'Daily limit',
+      focusTitle: 'Focus session',
+      focusSubtitle: 'Calm offline timer with gentle completion chime.',
+      focusStart: 'Start focus',
+      focusPause: 'Pause',
+      focusReset: 'Reset',
+      focusComplete: 'Focus session complete! Time for a short break.',
+      focusBreakBtn: 'Start 5m break',
+      focusMinutesShort: 'm',
+      waterGoalHitToast: 'Daily water goal reached! Amazing consistency.',
+      standGoalHitToast: 'Daily stand-up goal reached! Keep feeling energized.',
+      eyeGoalHitToast: 'Daily eye-rest goal reached! Your eyes thank you.',
+      quickEyeBreakLabel: 'Start 20s eye rest',
     },
     reminders: {
       title: 'Reminders',
@@ -425,6 +554,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       breakLengthLabel: 'Break length (seconds)',
       createTitle: 'Create custom reminder',
       editTitle: 'Edit reminder',
+      presetsTitle: 'Quick templates',
+      presetPosture: 'Posture check',
+      presetTea: 'Afternoon tea',
+      presetLunch: 'Lunch break',
+      presetWrist: 'Wrist relax',
+      presetWindDown: 'Night wind-down',
       smartRulesTitle: 'Smart rules',
       workingHoursLabel: 'Respect working hours',
       workingHoursDesc: 'Silence reminders outside your scheduled workday.',
@@ -505,6 +640,73 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       typeActive: 'Active',
       typeIdle: 'Idle',
       typeBreak: 'Break',
+      tapToInspect: 'Tap or hover any bar to see exact times.',
+      dayHabitsTitle: 'Habits on this day',
+      zoomIn: 'Zoom in',
+      zoomOut: 'Zoom out',
+      resetZoom: 'Reset',
+      zoomHint: 'Drag to select a range · Scroll to zoom · Middle-drag or Pan to move · Esc to clear',
+      jumpToSession: 'Zoom to session',
+      modeSelect: 'Select',
+      modePan: 'Pan',
+      selectionTitle: 'Selected range',
+      selectionTotal: 'Total selected',
+      selectionMinutes: '{m} min',
+      selectionOff: 'Off / untracked',
+      selectionSegments: '{n} sessions',
+      selectionZoomBtn: 'Zoom to selection',
+      selectionClearBtn: 'Clear',
+    },
+    apps: {
+      title: 'App usage',
+      subtitle: 'See which apps were active, when each started, and exact durations down to the second.',
+      prevDay: 'Previous day',
+      nextDay: 'Next day',
+      today: 'Today',
+      liveNow: 'Active now',
+      trackingOn: 'Tracking on',
+      trackingOff: 'Tracking paused',
+      titlesOn: 'Window titles on',
+      titlesOff: 'Titles hidden',
+      desktopNoteTitle: 'Automatic tracking runs in the DeskWell Desktop app',
+      desktopNoteBody: 'Browsers cannot inspect other desktop apps for privacy. On Windows/macOS Desktop, DeskWell logs every active app automatically and stays 100% offline. Load demo data or log an entry below to preview.',
+      totalAppTime: 'Total app time',
+      appsUsed: 'Apps used',
+      topApp: 'Most used app',
+      longestSession: 'Longest session',
+      breakdownTitle: 'Time per app',
+      chartTitle: 'Top apps comparison',
+      dayStripTitle: 'App switch timeline',
+      sessionsTitle: 'Detailed app sessions',
+      searchPlaceholder: 'Search app or window title…',
+      filterAllApps: 'All apps',
+      clearFilter: 'Clear filter',
+      sortNewest: 'Newest',
+      sortOldest: 'Oldest',
+      sortLongest: 'Longest',
+      colApp: 'App / window',
+      colStart: 'Started',
+      colEnd: 'Ended',
+      colDuration: 'Duration',
+      sessionsCount: '{n} sessions',
+      firstActive: 'First',
+      lastActive: 'Last',
+      noDataTitle: 'No app activity recorded for this day',
+      noDataBody: 'Keep the DeskWell Desktop app running to log active apps automatically, or preview with demo data.',
+      loadDemo: 'Load demo data',
+      addManual: 'Log app',
+      manualTitle: 'Add manual app session',
+      manualAppPlaceholder: 'App name (e.g. Premiere Pro, Chrome)',
+      manualWindowPlaceholder: 'Window / project title (optional)',
+      manualStart: 'Start time',
+      manualEnd: 'End time',
+      manualSave: 'Save session',
+      manualCancel: 'Cancel',
+      manualInvalid: 'Please enter an app name and ensure end time is after start time.',
+      clearDay: 'Clear day',
+      clearDayConfirm: 'Clear app logs for this day?',
+      deleteSession: 'Delete session',
+      ofDay: 'of active time',
     },
     history: {
       title: 'History & insights',
@@ -530,6 +732,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       exportCsv: 'Export CSV',
       exportJson: 'Export JSON',
       importJson: 'Import JSON',
+      exportWeeklyCard: 'Save weekly card (PNG)',
+      weeklyCardDownloaded: 'Weekly summary card saved as PNG.',
+      importChoiceTitle: 'Import DeskWell backup',
+      importChoiceBody: 'Choose whether to merge this backup with your current history or replace everything.',
+      importMergeBtn: 'Merge with my data',
+      importReplaceBtn: 'Replace everything',
+      importMergeSuccess: 'Backup merged cleanly with your existing data.',
       clearAll: 'Clear all data',
       clearConfirmTitle: 'Clear all DeskWell data?',
       clearConfirmBody: 'This permanently deletes your sessions, reminders log, streaks, and daily history from this browser.',
@@ -585,6 +794,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       volumeLabel: 'Volume',
       muteAllLabel: 'Mute all sounds',
       previewSound: 'Play sound',
+      ambientSoundsLabel: 'Soothing ambient effects',
+      ambientSoundsDesc: 'Soft water pouring sound on water log and airy chime after eye rest breaks.',
+      previewWaterSound: 'Water sound',
+      previewEyeSound: 'Eye-rest chime',
+      desktopPopupNotifNote: 'In the desktop app, reminders pop up centered over any open window even when minimized.',
       notificationsTitle: 'System notifications',
       notifGranted: 'Notifications are allowed. You will receive native desktop alerts when reminders fire.',
       notifDenied: 'Notifications are blocked in browser settings. DeskWell will show an in-app popup instead.',
@@ -637,8 +851,26 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     onboarding: {
       stepOf: 'Step {step} of {total}',
       welcomeTitle: 'Welcome to DeskWell',
-      welcomeDesc: 'Your calm companion for healthier posture, hydration, eye rest, and balanced screen time.',
+      welcomeBadge: 'First-time setup · 100% offline',
+      welcomeDesc: 'Thank you for installing DeskWell! Your calm companion for healthier posture, hydration, eye rest, and balanced screen time.',
+      welcomeHighlight1: '100% offline & private — everything stays on your device.',
+      welcomeHighlight2: 'Automatic active-app tracking with real desktop icons.',
+      welcomeHighlight3: 'Save data & cache on any drive you prefer (D:, E:, etc.).',
+      welcomeToast: 'Welcome to DeskWell! Your workspace is ready.',
       chooseLangLabel: 'Choose your language',
+      storageTitle: 'Data & cache storage',
+      storageDesc: 'Prefer not to fill up your C: drive? Pick any folder or drive where DeskWell will store your history, icon cache, and app data.',
+      storageCurrentLabel: 'Current storage folder',
+      storageCustomBadge: 'Custom drive',
+      storageDefaultBadge: 'Default folder',
+      storageFreeSpace: '{size} free',
+      storageChooseBtn: 'Choose folder / drive',
+      storageOpenBtn: 'Open folder',
+      storageResetBtn: 'Use default',
+      storageRestartHint: 'Restart DeskWell to start using the new storage location.',
+      storageExistingReusedHint: 'Existing DeskWell data found in this folder — nothing was overwritten. Restart DeskWell to load your saved data.',
+      storageRestartBtn: 'Restart now',
+      storageWebNote: 'When you install the Windows Setup (.exe), you can choose both your app install drive and your data/cache folder right here.',
       step2Title: 'Pick your reminders',
       step2Desc: 'Choose which gentle nudges you want enabled. You can tweak every interval anytime.',
       step3Title: 'Allow desktop notifications',
@@ -668,6 +900,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       dashboard: 'ড্যাশবোর্ড',
       reminders: 'রিমাইন্ডার',
       timeline: 'টাইমলাইন',
+      apps: 'অ্যাপস',
       history: 'ইতিহাস',
       settings: 'সেটিংস',
     },
@@ -737,6 +970,18 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       eyeLoggedToast: 'চোখের বিরতি লগ হয়েছে! চোখের দারুণ যত্ন নিয়েছেন।',
       pcUptimeLabel: 'পিসি চালু',
       limitProgressLabel: 'দৈনিক সীমা',
+      focusTitle: 'ফোকাস সেশন',
+      focusSubtitle: 'শান্ত অফলাইন টাইমার — শেষ হলে মৃদু শব্দ বাজবে।',
+      focusStart: 'ফোকাস শুরু',
+      focusPause: 'বিরতি',
+      focusReset: 'রিসেট',
+      focusComplete: 'ফোকাস সেশন শেষ! এখন একটু ছোট বিরতি নিন।',
+      focusBreakBtn: '৫ মিনিটের বিরতি নিন',
+      focusMinutesShort: 'মি.',
+      waterGoalHitToast: 'আজকের পানির লক্ষ্য পূরণ হয়েছে! দারুণ কাজ।',
+      standGoalHitToast: 'আজকের উঠে দাঁড়ানোর লক্ষ্য পূরণ হয়েছে!',
+      eyeGoalHitToast: 'আজকের চোখের বিশ্রামের লক্ষ্য পূরণ হয়েছে!',
+      quickEyeBreakLabel: '২০ সে. চোখের বিশ্রাম',
     },
     reminders: {
       title: 'রিমাইন্ডার',
@@ -764,6 +1009,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       breakLengthLabel: 'বিরতির দৈর্ঘ্য (সেকেন্ড)',
       createTitle: 'নতুন রিমাইন্ডার তৈরি করুন',
       editTitle: 'রিমাইন্ডার সম্পাদনা',
+      presetsTitle: 'দ্রুত টেমপ্লেট',
+      presetPosture: 'বসার ভঙ্গি ঠিক করুন',
+      presetTea: 'বিকালের চা',
+      presetLunch: 'দুপুরের বিরতি',
+      presetWrist: 'কবজি শিথিল করুন',
+      presetWindDown: 'রাতের বিশ্রাম',
       smartRulesTitle: 'স্মার্ট নিয়ম',
       workingHoursLabel: 'কর্মঘণ্টা মেনে চলুন',
       workingHoursDesc: 'নির্ধারিত কর্মঘণ্টার বাইরে কোনো রিমাইন্ডার দেখানো হবে না।',
@@ -844,6 +1095,73 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       typeActive: 'সক্রিয়',
       typeIdle: 'নিষ্ক্রিয়',
       typeBreak: 'বিরতি',
+      tapToInspect: 'বিস্তারিত সময় দেখতে যেকোনো বারে ট্যাপ বা মাউস নিন।',
+      dayHabitsTitle: 'এই দিনের অভ্যাস',
+      zoomIn: 'জুম ইন',
+      zoomOut: 'জুম আউট',
+      resetZoom: 'রিসেট',
+      zoomHint: 'টেনে সময় সিলেক্ট করুন · স্ক্রল করে জুম · প্যান করে সরান · Esc-এ ক্লিয়ার',
+      jumpToSession: 'সেশনে জুম করুন',
+      modeSelect: 'সিলেক্ট',
+      modePan: 'প্যান',
+      selectionTitle: 'সিলেক্ট করা সময়',
+      selectionTotal: 'মোট নির্বাচিত সময়',
+      selectionMinutes: '{m} মিনিট',
+      selectionOff: 'বন্ধ / রেকর্ড নেই',
+      selectionSegments: '{n}টি সেশন',
+      selectionZoomBtn: 'সিলেকশনে জুম করুন',
+      selectionClearBtn: 'ক্লিয়ার',
+    },
+    apps: {
+      title: 'অ্যাপ ব্যবহার',
+      subtitle: 'কোন অ্যাপে কত সময় কাটিয়েছেন, কখন থেকে চালু হয়েছে এবং সেকেন্ডসহ মোট স্থায়িত্ব দেখুন।',
+      prevDay: 'আগের দিন',
+      nextDay: 'পরের দিন',
+      today: 'আজ',
+      liveNow: 'এখন অ্যাক্টিভ',
+      trackingOn: 'ট্র্যাকিং চালু',
+      trackingOff: 'ট্র্যাকিং বন্ধ',
+      titlesOn: 'উইন্ডো টাইটেল চালু',
+      titlesOff: 'টাইটেল লুকানো',
+      desktopNoteTitle: 'অটোমেটিক অ্যাপ ট্র্যাকিং ডেস্কওয়েল ডেস্কটপ অ্যাপে কাজ করে',
+      desktopNoteBody: 'প্রাইভেসির কারণে ব্রাউজার অন্য অ্যাপের তথ্য পড়তে পারে না। Windows/macOS ডেস্কটপ অ্যাপে ডেস্কওয়েল ১০০% অফলাইনে স্বয়ংক্রিয়ভাবে প্রতিটি অ্যাপের সময় হিসাব রাখে। দেখতে চাইলে নিচ থেকে ডেমো ডেটা লোড করুন বা ম্যানুয়ালি যোগ করুন।',
+      totalAppTime: 'মোট অ্যাপ সময়',
+      appsUsed: 'ব্যবহৃত অ্যাপ',
+      topApp: 'সবচেয়ে বেশি ব্যবহৃত',
+      longestSession: 'দীর্ঘতম সেশন',
+      breakdownTitle: 'কোন অ্যাপে কত সময়',
+      chartTitle: 'শীর্ষ অ্যাপের তুলনা',
+      dayStripTitle: 'অ্যাপ পরিবর্তনের টাইমলাইন',
+      sessionsTitle: 'বিস্তারিত অ্যাপ সেশন তালিকা',
+      searchPlaceholder: 'অ্যাপ বা উইন্ডো টাইটেল খুঁজুন…',
+      filterAllApps: 'সব অ্যাপ',
+      clearFilter: 'ফিল্টার সরান',
+      sortNewest: 'নতুন আগে',
+      sortOldest: 'পুরোনো আগে',
+      sortLongest: 'দীর্ঘতম আগে',
+      colApp: 'অ্যাপ / উইন্ডো',
+      colStart: 'শুরু',
+      colEnd: 'শেষ',
+      colDuration: 'স্থায়িত্ব',
+      sessionsCount: '{n}টি সেশন',
+      firstActive: 'প্রথম চালু',
+      lastActive: 'সর্বশেষ',
+      noDataTitle: 'এই দিনের কোনো অ্যাপ ব্যবহারের রেকর্ড নেই',
+      noDataBody: 'ডেস্কওয়েল ডেস্কটপ অ্যাপ চালু রাখলে স্বয়ংক্রিয়ভাবে হিসাব জমা হবে, অথবা ডেমো ডেটা দিয়ে দেখে নিতে পারেন।',
+      loadDemo: 'ডেমো ডেটা লোড করুন',
+      addManual: 'অ্যাপ যোগ করুন',
+      manualTitle: 'ম্যানুয়ালি অ্যাপ সেশন যোগ করুন',
+      manualAppPlaceholder: 'অ্যাপের নাম (যেমন: Premiere Pro, Chrome)',
+      manualWindowPlaceholder: 'উইন্ডো বা প্রজেক্টের নাম (ঐচ্ছিক)',
+      manualStart: 'শুরুর সময়',
+      manualEnd: 'শেষের সময়',
+      manualSave: 'সেভ করুন',
+      manualCancel: 'বাতিল',
+      manualInvalid: 'অনুগ্রহ করে অ্যাপের নাম লিখুন এবং শুরুর চেয়ে পরের শেষ সময় দিন।',
+      clearDay: 'এই দিন মুছুন',
+      clearDayConfirm: 'এই দিনের সব অ্যাপ লগ মুছে ফেলবেন?',
+      deleteSession: 'সেশন মুছুন',
+      ofDay: 'মোট সময়ের',
     },
     history: {
       title: 'ইতিহাস ও বিশ্লেষণ',
@@ -869,6 +1187,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       exportCsv: 'CSV এক্সপোর্ট',
       exportJson: 'JSON এক্সপোর্ট',
       importJson: 'JSON ইমপোর্ট',
+      exportWeeklyCard: 'সাপ্তাহিক কার্ড (PNG)',
+      weeklyCardDownloaded: 'সাপ্তাহিক সারাংশ কার্ড PNG হিসেবে সেভ হয়েছে।',
+      importChoiceTitle: 'ডেস্কওয়েল ব্যাকআপ ইমপোর্ট',
+      importChoiceBody: 'আপনার বর্তমান ইতিহাসের সাথে এই ব্যাকআপটি মার্জ করবেন, নাকি সব ডেটা বদলে দেবেন?',
+      importMergeBtn: 'বর্তমান ডেটার সাথে মার্জ',
+      importReplaceBtn: 'সব বদলে দিন',
+      importMergeSuccess: 'ব্যাকআপটি আপনার বর্তমান ডেটার সাথে নিরাপদে মার্জ হয়েছে।',
       clearAll: 'সব ডেটা মুছুন',
       clearConfirmTitle: 'ডেস্কওয়েলের সব ডেটা মুছে ফেলবেন?',
       clearConfirmBody: 'এটি এই ব্রাউজার থেকে আপনার সব সেশন, রিমাইন্ডার লগ, স্ট্রিক ও ইতিহাস স্থায়ীভাবে মুছে ফেলবে।',
@@ -924,6 +1249,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       volumeLabel: 'ভলিউম',
       muteAllLabel: 'সব শব্দ বন্ধ করুন',
       previewSound: 'শব্দ শুনুন',
+      ambientSoundsLabel: 'শান্ত অ্যাম্বিয়েন্ট সাউন্ড ইফেক্ট',
+      ambientSoundsDesc: 'পানি লগে হালকা পানি ঢালার শব্দ এবং চোখের বিশ্রাম শেষে নরম চাইম বাজবে।',
+      previewWaterSound: 'পানির শব্দ',
+      previewEyeSound: 'বিরতির চাইম',
+      desktopPopupNotifNote: 'ডেস্কটপ অ্যাপ মিনিমাইজ থাকলেও যেকোনো উইন্ডোর একদম মাঝখানে রিমাইন্ডার ভেসে উঠবে।',
       notificationsTitle: 'সিস্টেম নোটিফিকেশন',
       notifGranted: 'নোটিফিকেশন চালু আছে। রিমাইন্ডারের সময় ডেস্কটপ অ্যালার্ট পাবেন।',
       notifDenied: 'ব্রাউজারে নোটিফিকেশন বন্ধ আছে। ডেস্কওয়েল অ্যাপের ভেতরে পপআপ দেখাবে।',
@@ -975,9 +1305,27 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     onboarding: {
       stepOf: 'ধাপ {step} / {total}',
-      welcomeTitle: 'ডেস্কওয়েলে স্বাগতম',
-      welcomeDesc: 'সুস্থ ভঙ্গি, নিয়মিত পানি পান, চোখের বিশ্রাম ও ভারসাম্যপূর্ণ স্ক্রিন সময়ের শান্ত সঙ্গী।',
+      welcomeTitle: 'ডেস্কওয়েলে স্বাগতম!',
+      welcomeBadge: 'প্রথমবার সেটআপ · ১০০% অফলাইন',
+      welcomeDesc: 'ডেস্কওয়েল ইনস্টল করার জন্য ধন্যবাদ! সুস্থ ভঙ্গি, নিয়মিত পানি পান, চোখের বিশ্রাম ও ভারসাম্যপূর্ণ স্ক্রিন সময়ের শান্ত সঙ্গী।',
+      welcomeHighlight1: '১০০% অফলাইন ও প্রাইভেট — সব ডেটা আপনার ডিভাইসেই থাকে।',
+      welcomeHighlight2: 'অটোমেটিক অ্যাপ ট্র্যাকিং ও ডেস্কটপের আসল আইকন।',
+      welcomeHighlight3: 'C: ড্রাইভ বাদে যেকোনো ড্রাইভে (D:, E:) ডেটা ও ক্যাশ রাখার সুবিধা।',
+      welcomeToast: 'ডেস্কওয়েলে স্বাগতম! সবকিছু প্রস্তুত।',
       chooseLangLabel: 'আপনার ভাষা বেছে নিন',
+      storageTitle: 'ডেটা ও ক্যাশ স্টোরেজ ফোল্ডার',
+      storageDesc: 'C: ড্রাইভ ভরে না ফেলে অন্য ড্রাইভে রাখতে চান? ডেস্কওয়েলের সব ডেটা, আইকন ক্যাশ ও হিস্ট্রি কোথায় জমা হবে তা এখান থেকে বেছে নিন।',
+      storageCurrentLabel: 'বর্তমান স্টোরেজ ফোল্ডার',
+      storageCustomBadge: 'কাস্টম ড্রাইভ',
+      storageDefaultBadge: 'ডিফল্ট ফোল্ডার',
+      storageFreeSpace: '{size} ফাঁকা',
+      storageChooseBtn: 'ফোল্ডার / ড্রাইভ বেছে নিন',
+      storageOpenBtn: 'ফোল্ডার খুলুন',
+      storageResetBtn: 'ডিফল্টে ফিরুন',
+      storageRestartHint: 'নতুন ফোল্ডারে ডেটা ও ক্যাশ চালু করতে ডেস্কওয়েল রিস্টার্ট করুন।',
+      storageExistingReusedHint: 'এই ফোল্ডারে আগে থেকেই ডেস্কওয়েলের ডেটা পাওয়া গেছে — কোনো কিছু ওভাররাইট করা হয়নি। রিস্টার্ট করলে আপনার পুরনো ডেটাই লোড হবে।',
+      storageRestartBtn: 'এখনই রিস্টার্ট করুন',
+      storageWebNote: 'Windows Setup (.exe) ইনস্টলার দিয়ে ইনস্টল করার সময় অ্যাপ ইনস্টল ড্রাইভের পাশাপাশি এখানে ডেটা ও ক্যাশ রাখার ফোল্ডারও বেছে নেওয়া যাবে।',
       step2Title: 'রিমাইন্ডার বেছে নিন',
       step2Desc: 'কোন রিমাইন্ডারগুলো চালু রাখতে চান তা নির্বাচন করুন। পরে যেকোনো সময় পরিবর্তন করা যাবে।',
       step3Title: 'নোটিফিকেশন অনুমতি দিন',

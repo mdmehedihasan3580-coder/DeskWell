@@ -22,6 +22,10 @@ files:
   - '!node_modules/**/*'
 
 asar: true
+compression: maximum
+electronLanguages:
+  - en-US
+  - bn
 
 asarUnpack:
   - build/icon.png

@@ -1,4 +1,4 @@
-import type { AppSettings, DailyStats, DeskWellData, Reminder, ReminderEvent, Session } from '../types';
+import type { AppSettings, AppUsageSession, DailyStats, DeskWellData, Reminder, ReminderEvent, Session } from '../types';
 import { SCHEMA_VERSION } from './storage';
 import { getDayStartTs, getLocalDateKey, shiftDateKey } from './time';
 
@@ -13,8 +13,72 @@ export function generateDemoData(
   const now = Date.now();
   const today = getLocalDateKey(now);
   const sessions: Session[] = [];
+  const appSessions: AppUsageSession[] = [];
   const events: ReminderEvent[] = [];
   const dailyStats: Record<string, DailyStats> = {};
+
+  const demoApps: Array<{ appName: string; processName: string; titles: string[] }> = [
+    {
+      appName: 'Antigravity',
+      processName: 'Antigravity',
+      titles: ['DeskWell Workspace — Agent Session', 'Timeline Feature Refactor'],
+    },
+    {
+      appName: 'ChatGPT',
+      processName: 'ChatGPT',
+      titles: ['Video Script Ideas', 'Color Grading Notes'],
+    },
+    {
+      appName: 'Claude',
+      processName: 'Claude',
+      titles: ['Editing Workflow Checklist', 'Caption Translation'],
+    },
+    {
+      appName: 'Premiere Pro',
+      processName: 'Adobe Premiere Pro',
+      titles: ['Client_Highlight_v4.prproj', 'YouTube_Vlog_Cut.prproj', 'Shorts_Edit_Final.prproj'],
+    },
+    {
+      appName: 'Google Chrome',
+      processName: 'chrome',
+      titles: ['YouTube Studio — Channel analytics', 'Motion Array — Assets', 'DeskWell Research'],
+    },
+    {
+      appName: 'VS Code',
+      processName: 'Code',
+      titles: ['TimelinePage.tsx — DeskWell', 'AppsPage.tsx — DeskWell', 'main.cjs — DeskWell'],
+    },
+    {
+      appName: 'After Effects',
+      processName: 'AfterFX',
+      titles: ['Lower_Third_Pack.aep', 'Logo_Intro_Render.aep'],
+    },
+    {
+      appName: 'Figma',
+      processName: 'Figma',
+      titles: ['Thumbnail Concepts', 'UI Dashboard System'],
+    },
+    {
+      appName: 'Spotify',
+      processName: 'Spotify',
+      titles: ['Deep Focus Instrumentals', 'Lo-Fi Beats'],
+    },
+    {
+      appName: 'Discord',
+      processName: 'Discord',
+      titles: ['#editor-feedback — Creative Team'],
+    },
+    {
+      appName: 'WhatsApp',
+      processName: 'WhatsApp',
+      titles: ['Client Revisions'],
+    },
+    {
+      appName: 'File Explorer',
+      processName: 'explorer',
+      titles: ['D:\\Projects\\Exports'],
+    },
+  ];
 
   // Deterministic pseudo-random helper for consistent realistic numbers
   let seed = 4207;
@@ -61,6 +125,29 @@ export function generateDemoData(
           type: 'active',
         });
         activeSec += durSec;
+
+        // Split each active block into 1–3 realistic app usage slices
+        let appCursor = cursorTs;
+        let appSliceIdx = 0;
+        while (appCursor < segEnd - 25_000) {
+          const picked = demoApps[Math.floor(rand() * demoApps.length)];
+          const sliceMs = Math.min(
+            segEnd - appCursor,
+            Math.round((5 + rand() * 20) * 60_000 + rand() * 48_000)
+          );
+          const sliceEnd = segEnd - (appCursor + sliceMs) < 25_000 ? segEnd : appCursor + sliceMs;
+          const title = picked.titles[Math.floor(rand() * picked.titles.length)];
+          appSessions.push({
+            id: `demo-app-${dateKey}-${segIndex}-${appSliceIdx++}`,
+            date: dateKey,
+            appName: picked.appName,
+            processName: picked.processName,
+            windowTitle: title,
+            startTs: appCursor,
+            endTs: sliceEnd,
+          });
+          appCursor = sliceEnd;
+        }
       }
       cursorTs = segEnd;
       if (cursorTs >= dayCapTs - 120_000) break;
@@ -182,6 +269,7 @@ export function generateDemoData(
     })),
     events,
     sessions,
+    appSessions,
     dailyStats,
     lastTickTs: now,
   };

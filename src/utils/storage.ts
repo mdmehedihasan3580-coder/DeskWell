@@ -1,4 +1,4 @@
-import type { AppSettings, DailyStats, DeskWellData, Reminder, ReminderEvent, Session } from '../types';
+import type { AppSettings, AppUsageSession, DailyStats, DeskWellData, Reminder, ReminderEvent, Session } from '../types';
 import { getLocalDateKey } from './time';
 
 export const SCHEMA_VERSION = 2;
@@ -12,6 +12,7 @@ export function createDefaultSettings(): AppSettings {
     sound: 'chime',
     soundVolume: 0.55,
     soundMuted: false,
+    ambientSoundsEnabled: true,
     idleThresholdMinutes: 5,
     workingHours: {
       enabled: true,
@@ -33,6 +34,8 @@ export function createDefaultSettings(): AppSettings {
     },
     onboardingCompleted: false,
     isPaused: false,
+    trackAppUsage: true,
+    trackWindowTitles: true,
   };
 }
 
@@ -127,6 +130,8 @@ export function createInitialData(now: number = Date.now()): DeskWellData {
     reminders: createDefaultReminders(now),
     events: [],
     sessions: [],
+    appSessions: [],
+    appIcons: {},
     dailyStats: {
       [today]: createEmptyDailyStats(today),
     },
@@ -205,6 +210,17 @@ export function migrateData(raw: unknown): DeskWellData {
 
   const events: ReminderEvent[] = Array.isArray(parsed.events) ? parsed.events : [];
   const sessions: Session[] = Array.isArray(parsed.sessions) ? parsed.sessions : [];
+  const appSessions: AppUsageSession[] = Array.isArray(parsed.appSessions)
+    ? parsed.appSessions.filter(
+        (a): a is AppUsageSession =>
+          Boolean(a) &&
+          typeof a.id === 'string' &&
+          typeof a.appName === 'string' &&
+          typeof a.date === 'string' &&
+          typeof a.startTs === 'number' &&
+          typeof a.endTs === 'number'
+      )
+    : [];
   const rawStats = (parsed.dailyStats && typeof parsed.dailyStats === 'object') ? parsed.dailyStats : {};
   const dailyStats: Record<string, DailyStats> = {};
 
@@ -223,12 +239,23 @@ export function migrateData(raw: unknown): DeskWellData {
     dailyStats[today] = createEmptyDailyStats(today);
   }
 
+  const appIcons: Record<string, string> = {};
+  if (parsed.appIcons && typeof parsed.appIcons === 'object') {
+    for (const [k, v] of Object.entries(parsed.appIcons)) {
+      if (typeof v === 'string' && v.startsWith('data:image/')) {
+        appIcons[k] = v;
+      }
+    }
+  }
+
   return {
     schemaVersion: SCHEMA_VERSION,
     settings,
     reminders,
     events,
     sessions,
+    appSessions,
+    appIcons,
     dailyStats,
     lastTickTs: typeof parsed.lastTickTs === 'number' ? parsed.lastTickTs : now,
   };
@@ -321,6 +348,91 @@ export function parseImportedJSON(jsonText: string): DeskWellData {
     throw new Error('Invalid backup format');
   }
   return migrateData(parsed);
+}
+
+/**
+ * Merges an imported backup into existing local data without overwriting higher counts
+ * or dropping sessions/events from either device.
+ */
+export function mergeDeskWellData(existing: DeskWellData, imported: DeskWellData): DeskWellData {
+  // Deduplicate sessions by id, keeping sorted order
+  const sessionMap = new Map<string, Session>();
+  for (const s of existing.sessions) sessionMap.set(s.id, s);
+  for (const s of imported.sessions) {
+    if (!sessionMap.has(s.id)) sessionMap.set(s.id, s);
+  }
+  const sessions = Array.from(sessionMap.values()).sort((a, b) => a.startTs - b.startTs);
+
+  // Deduplicate app usage sessions by id, keeping sorted order
+  const appSessionMap = new Map<string, AppUsageSession>();
+  for (const a of existing.appSessions ?? []) appSessionMap.set(a.id, a);
+  for (const a of imported.appSessions ?? []) {
+    if (!appSessionMap.has(a.id)) appSessionMap.set(a.id, a);
+  }
+  const appSessions = Array.from(appSessionMap.values()).sort((a, b) => a.startTs - b.startTs);
+
+  // Deduplicate events by id, keeping sorted order
+  const eventMap = new Map<string, ReminderEvent>();
+  for (const e of existing.events) eventMap.set(e.id, e);
+  for (const e of imported.events) {
+    if (!eventMap.has(e.id)) eventMap.set(e.id, e);
+  }
+  const events = Array.from(eventMap.values()).sort((a, b) => a.timestamp - b.timestamp);
+
+  // Keep existing reminders, plus append any new custom reminders not already present
+  const existingIds = new Set(existing.reminders.map((r) => r.id));
+  const existingCustomNames = new Set(
+    existing.reminders.filter((r) => r.custom).map((r) => r.name.trim().toLowerCase())
+  );
+  const reminders: Reminder[] = [...existing.reminders];
+  for (const r of imported.reminders) {
+    if (existingIds.has(r.id)) continue;
+    if (r.custom && !existingCustomNames.has(r.name.trim().toLowerCase())) {
+      reminders.push(r);
+      existingIds.add(r.id);
+      existingCustomNames.add(r.name.trim().toLowerCase());
+    }
+  }
+
+  // Merge daily stats per date taking the higher recorded activity/habit counts
+  const allDates = new Set<string>([
+    ...Object.keys(existing.dailyStats),
+    ...Object.keys(imported.dailyStats),
+  ]);
+  const dailyStats: Record<string, DailyStats> = {};
+  for (const date of allDates) {
+    const a = existing.dailyStats[date];
+    const b = imported.dailyStats[date];
+    if (a && !b) {
+      dailyStats[date] = a;
+    } else if (!a && b) {
+      dailyStats[date] = b;
+    } else if (a && b) {
+      dailyStats[date] = {
+        date,
+        activeSeconds: Math.max(a.activeSeconds, b.activeSeconds),
+        idleSeconds: Math.max(a.idleSeconds, b.idleSeconds),
+        breakSeconds: Math.max(a.breakSeconds, b.breakSeconds),
+        waterCount: Math.max(a.waterCount, b.waterCount),
+        standCount: Math.max(a.standCount, b.standCount),
+        eyeBreakCount: Math.max(a.eyeBreakCount, b.eyeBreakCount),
+        stretchCount: Math.max(a.stretchCount, b.stretchCount),
+        score: Math.max(a.score, b.score),
+        mood: a.mood ?? b.mood,
+      };
+    }
+  }
+
+  return {
+    ...existing,
+    schemaVersion: SCHEMA_VERSION,
+    reminders,
+    events,
+    sessions,
+    appSessions,
+    appIcons: { ...(imported.appIcons ?? {}), ...(existing.appIcons ?? {}) },
+    dailyStats,
+  };
 }
 
 export function triggerDownload(filename: string, content: string, mimeType: string): void {

@@ -1,15 +1,37 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { DashboardPage } from './components/DashboardPage';
-import { HistoryPage } from './components/HistoryPage';
 import { Layout } from './components/Layout';
-import { OnboardingWizard } from './components/OnboardingWizard';
 import { ReminderModal } from './components/ReminderModal';
-import { RemindersPage } from './components/RemindersPage';
-import { SettingsPage } from './components/SettingsPage';
-import { TimelinePage } from './components/TimelinePage';
 import { useDeskWell } from './hooks/useDeskWell';
 import type { NavPage } from './types';
 import { TRANSLATIONS } from './utils/i18n';
+
+const RemindersPage = lazy(() =>
+  import('./components/RemindersPage').then((m) => ({ default: m.RemindersPage }))
+);
+const TimelinePage = lazy(() =>
+  import('./components/TimelinePage').then((m) => ({ default: m.TimelinePage }))
+);
+const AppsPage = lazy(() =>
+  import('./components/AppsPage').then((m) => ({ default: m.AppsPage }))
+);
+const HistoryPage = lazy(() =>
+  import('./components/HistoryPage').then((m) => ({ default: m.HistoryPage }))
+);
+const SettingsPage = lazy(() =>
+  import('./components/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+const OnboardingWizard = lazy(() =>
+  import('./components/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard }))
+);
+
+function PageFallback() {
+  return (
+    <div className="flex min-h-[240px] items-center justify-center">
+      <div className="h-6 w-6 animate-spin rounded-full border-2 border-teal-500 border-t-transparent" />
+    </div>
+  );
+}
 
 export default function App() {
   const [activePage, setActivePage] = useState<NavPage>('dashboard');
@@ -74,6 +96,10 @@ export default function App() {
   };
 
   const handleTestNotification = () => {
+    if (window.deskwellDesktop?.isDesktop && dw.data.reminders[0]) {
+      dw.triggerReminderNow(dw.data.reminders[0], true);
+      return;
+    }
     const lang = settings.language;
     const sent = dw.notifications.sendNotification(
       TRANSLATIONS[lang].brandName,
@@ -120,61 +146,86 @@ export default function App() {
             onLogEyeBreak={dw.quickLogEyeBreak}
             onDecrementEyeBreak={dw.decrementEyeBreak}
             onSetMood={dw.setTodayMood}
-            onStartBreak={() => dw.startBreak([], 120)}
+            onStartBreak={(durationSec) => {
+              if (durationSec === 20) {
+                const eyeRem = dw.data.reminders.find((r) => r.type === 'eye');
+                dw.startBreak(eyeRem ? [eyeRem] : [], 20);
+              } else {
+                dw.startBreak([], durationSec ?? 120);
+              }
+            }}
             onTriggerReminder={dw.triggerReminderNow}
             onNavigate={setActivePage}
           />
         )}
 
-        {activePage === 'reminders' && (
-          <RemindersPage
-            settings={settings}
-            reminders={dw.data.reminders}
-            events={dw.data.events}
-            onUpdateSettings={dw.updateSettings}
-            onUpdateReminder={dw.updateReminder}
-            onAddCustom={dw.addCustomReminder}
-            onDeleteReminder={dw.deleteReminder}
-            onSetDnd={dw.setDndDuration}
-            onTriggerNow={dw.triggerReminderNow}
-          />
-        )}
+        <Suspense fallback={<PageFallback />}>
+          {activePage === 'reminders' && (
+            <RemindersPage
+              settings={settings}
+              reminders={dw.data.reminders}
+              events={dw.data.events}
+              onUpdateSettings={dw.updateSettings}
+              onUpdateReminder={dw.updateReminder}
+              onAddCustom={dw.addCustomReminder}
+              onDeleteReminder={dw.deleteReminder}
+              onSetDnd={dw.setDndDuration}
+              onTriggerNow={dw.triggerReminderNow}
+            />
+          )}
 
-        {activePage === 'timeline' && (
-          <TimelinePage
-            settings={settings}
-            sessions={dw.data.sessions}
-            dailyStats={dw.data.dailyStats}
-            onLoadDemo={dw.loadDemoData}
-          />
-        )}
+          {activePage === 'timeline' && (
+            <TimelinePage
+              settings={settings}
+              sessions={dw.data.sessions}
+              dailyStats={dw.data.dailyStats}
+              onLoadDemo={dw.loadDemoData}
+            />
+          )}
 
-        {activePage === 'history' && (
-          <HistoryPage
-            settings={settings}
-            dailyStats={dw.data.dailyStats}
-            sessions={dw.data.sessions}
-            onExportCsv={dw.exportCSV}
-            onExportJson={dw.exportJSON}
-            onImportJson={dw.importJSON}
-            onClearAll={dw.clearAllData}
-            onLoadDemo={dw.loadDemoData}
-          />
-        )}
+          {activePage === 'apps' && (
+            <AppsPage
+              settings={settings}
+              appSessions={dw.data.appSessions ?? []}
+              appIcons={dw.data.appIcons ?? {}}
+              nowTs={dw.nowTs}
+              hasDesktopAppTracker={dw.hasDesktopAppTracker}
+              currentActiveApp={dw.currentActiveApp}
+              onUpdateSettings={dw.updateSettings}
+              onAddManual={dw.addManualAppSession}
+              onDeleteSession={dw.deleteAppSession}
+              onClearDay={dw.clearAppSessionsForDate}
+              onLoadDemo={dw.loadDemoData}
+            />
+          )}
 
-        {activePage === 'settings' && (
-          <SettingsPage
-            settings={settings}
-            permission={dw.notifications.permission}
-            usingNativeIdleApi={dw.usingNativeApi}
-            onUpdateSettings={dw.updateSettings}
-            onRequestPermission={dw.notifications.requestPermission}
-            onSendTestNotification={handleTestNotification}
-            onLoadDemo={dw.loadDemoData}
-            onResetDefaults={dw.resetDefaults}
-            onRestartOnboarding={() => dw.updateSettings({ onboardingCompleted: false })}
-          />
-        )}
+          {activePage === 'history' && (
+            <HistoryPage
+              settings={settings}
+              dailyStats={dw.data.dailyStats}
+              sessions={dw.data.sessions}
+              onExportCsv={dw.exportCSV}
+              onExportJson={dw.exportJSON}
+              onImportJson={dw.importJSON}
+              onClearAll={dw.clearAllData}
+              onLoadDemo={dw.loadDemoData}
+            />
+          )}
+
+          {activePage === 'settings' && (
+            <SettingsPage
+              settings={settings}
+              permission={dw.notifications.permission}
+              usingNativeIdleApi={dw.usingNativeApi}
+              onUpdateSettings={dw.updateSettings}
+              onRequestPermission={dw.notifications.requestPermission}
+              onSendTestNotification={handleTestNotification}
+              onLoadDemo={dw.loadDemoData}
+              onResetDefaults={dw.resetDefaults}
+              onRestartOnboarding={() => dw.updateSettings({ onboardingCompleted: false })}
+            />
+          )}
+        </Suspense>
       </Layout>
 
       {/* Active Reminder / Guided Break Overlay */}
@@ -188,17 +239,24 @@ export default function App() {
         onFinishBreak={dw.finishBreakEarly}
       />
 
-      {/* First-Run 3-Step Onboarding Wizard */}
-      <OnboardingWizard
-        open={!settings.onboardingCompleted}
-        settings={settings}
-        reminders={dw.data.reminders}
-        permission={dw.notifications.permission}
-        onUpdateSettings={dw.updateSettings}
-        onToggleReminder={(id, enabled) => dw.updateReminder(id, { enabled })}
-        onRequestPermission={dw.notifications.requestPermission}
-        onComplete={() => dw.updateSettings({ onboardingCompleted: true })}
-      />
+      {/* First-Run 4-Step Onboarding Wizard */}
+      {!settings.onboardingCompleted && (
+        <Suspense fallback={null}>
+          <OnboardingWizard
+            open
+            settings={settings}
+            reminders={dw.data.reminders}
+            permission={dw.notifications.permission}
+            onUpdateSettings={dw.updateSettings}
+            onToggleReminder={(id, enabled) => dw.updateReminder(id, { enabled })}
+            onRequestPermission={dw.notifications.requestPermission}
+            onComplete={() => {
+              dw.updateSettings({ onboardingCompleted: true });
+              dw.pushToast(TRANSLATIONS[settings.language].onboarding.welcomeToast, 'teal');
+            }}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

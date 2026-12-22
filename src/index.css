@@ -38,6 +38,35 @@
       radial-gradient(52rem 32rem at 95% 4%, rgba(59, 130, 246, 0.1), transparent 58%);
   }
 
+  /* Time-of-day ambient tints (morning / afternoon / evening) */
+  html[data-period="morning"] body {
+    background-color: #f3f9f6;
+    background-image:
+      radial-gradient(64rem 38rem at 8% -8%, rgba(52, 211, 153, 0.13), transparent 62%),
+      radial-gradient(52rem 32rem at 96% 2%, rgba(56, 189, 248, 0.12), transparent 60%);
+  }
+
+  html.dark[data-period="morning"] body {
+    background-color: #08100e;
+    background-image:
+      radial-gradient(64rem 38rem at 10% -10%, rgba(52, 211, 153, 0.14), transparent 62%),
+      radial-gradient(52rem 32rem at 95% 4%, rgba(56, 189, 248, 0.11), transparent 58%);
+  }
+
+  html[data-period="evening"] body {
+    background-color: #f5f6f4;
+    background-image:
+      radial-gradient(64rem 38rem at 8% -8%, rgba(245, 158, 11, 0.08), transparent 62%),
+      radial-gradient(52rem 32rem at 96% 2%, rgba(20, 184, 166, 0.1), transparent 60%);
+  }
+
+  html.dark[data-period="evening"] body {
+    background-color: #0a0e0e;
+    background-image:
+      radial-gradient(64rem 38rem at 10% -10%, rgba(217, 119, 6, 0.09), transparent 62%),
+      radial-gradient(52rem 32rem at 95% 4%, rgba(13, 148, 136, 0.12), transparent 58%);
+  }
+
   button,
   [role="button"] {
     cursor: pointer;
