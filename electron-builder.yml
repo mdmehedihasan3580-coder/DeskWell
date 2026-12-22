@@ -16,6 +16,7 @@ files:
   - dist/**/*
   - '!dist/assets/aistudio/**/*'
   - electron/**/*
+  - '!electron/nsis/**/*'
   - build/icon.png
   - build/icon.ico
   - package.json
@@ -52,7 +53,7 @@ nsis:
   shortcutName: DeskWell
   runAfterFinish: true
   deleteAppDataOnUninstall: true
-  include: build/installer.nsh
+  include: electron/nsis/installer.nsh
 
 portable:
   artifactName: DeskWell-Portable-${version}.${ext}

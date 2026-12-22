@@ -86,6 +86,8 @@ jobs:
           npm version $ver --no-git-tag-version --allow-same-version
           if (-not (Test-Path "dist\index.html")) { throw "Missing dist\index.html after build" }
           if (-not (Test-Path "build\icon.ico")) { throw "Missing build\icon.ico after icon generation" }
+          if (-not (Test-Path "electron\nsis\installer.nsh")) { throw "Missing electron\nsis\installer.nsh" }
+          if (-not (Test-Path "electron\nsis\cleanup-data.ps1")) { throw "Missing electron\nsis\cleanup-data.ps1" }
 
       - name: Build Windows Installer & Portable EXE
         id: build
