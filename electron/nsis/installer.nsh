@@ -1,8 +1,13 @@
+; Capture this script's directory at include time (inside !macro, __FILEDIR__ resolves to electron-builder's template dir)
+!ifndef DESKWELL_NSIS_DIR
+  !define DESKWELL_NSIS_DIR "${__FILEDIR__}"
+!endif
+
 !macro customUnInstall
   ; Only wipe user data & leftovers on a REAL uninstall, never during an in-place app update
   ${ifNot} ${isUpdated}
     InitPluginsDir
-    File /oname=$PLUGINSDIR\cleanup-data.ps1 "${__FILEDIR__}\cleanup-data.ps1"
+    File /oname=$PLUGINSDIR\cleanup-data.ps1 "${DESKWELL_NSIS_DIR}\cleanup-data.ps1"
     nsExec::Exec 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\cleanup-data.ps1" -PointerFile "$APPDATA\DeskWell\storage-location.json"'
 
     ; Extra direct NSIS cleanup for AppData / LocalAppData / auto-start Run entries
