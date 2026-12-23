@@ -38,7 +38,7 @@ export function AppIcon({ appName, iconDataUrl, size = 'md', className = '' }: A
     }
   }
 
-  // 2. Offline bundled SVG icon pack (src/app-icons/svg/*.svg) — always crisp across Web, Electron, & Rust
+  // 2. Offline bundled SVG icon pack (src/app-icons/categories/*.json) — always crisp across Web, Electron, & Rust
   //    and avoids blank/broken raster icons from protected WindowsApps (e.g. WhatsApp).
   const bundledUrl = getBundledAppIconUrl(appName);
   if (bundledUrl) {

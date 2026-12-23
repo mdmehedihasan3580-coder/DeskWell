@@ -151,17 +151,17 @@ export function DashboardPage({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Dynamic Greeting Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
         <div>
           <p className="text-xs font-medium text-teal-700 dark:text-teal-400">
             {greeting}
           </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-[28px]">
+          <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-[28px]">
             {t.title}
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
             {t.subtitle}
           </p>
         </div>
@@ -202,11 +202,11 @@ export function DashboardPage({
       )}
 
       {/* Hero Bento Row */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <section className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
         {/* Live Screen Time + Health Score Gauge + Mini Live Timeline */}
-        <div className="surface-card relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 lg:col-span-8">
-          <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center sm:gap-6">
-            <div className="min-w-0">
+        <div className="surface-card relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 lg:col-span-8">
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center sm:gap-6">
+            <div className="w-full min-w-0 sm:w-auto">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 {t.screenTimeToday}
               </p>
@@ -217,8 +217,8 @@ export function DashboardPage({
                 {formatHMS(totalScreenSeconds, lang, bn)}
               </p>
 
-              {/* Inline compact split stats */}
-              <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+              {/* Inline compact split stats (clean 2x2 grid on phones) */}
+              <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-x-5">
                 <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
                   <span className="h-2 w-2 rounded-full bg-emerald-500" />
                   {t.activeTime}{' '}
@@ -349,31 +349,31 @@ export function DashboardPage({
         </div>
 
         {/* Modern Tactile Quick Actions Card */}
-        <div className="surface-card flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-6 dark:border-slate-800/80 dark:bg-[#111A18]/95 lg:col-span-4">
+        <div className="surface-card flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 lg:col-span-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {t.quickActionsTitle}
             </h2>
           </div>
 
-          <div className="mt-4 flex flex-col gap-2.5">
+          <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:mt-4 sm:flex sm:flex-col">
             <button
               type="button"
               onClick={onLogWater}
-              className="group relative flex w-full items-center justify-between overflow-hidden whitespace-nowrap rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-4 py-3 text-sm font-medium text-white shadow-sm shadow-blue-600/20 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:shadow-blue-600/25 active:translate-y-0"
+              className="group relative flex w-full items-center justify-center overflow-hidden whitespace-nowrap rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-3 py-3 text-xs font-medium text-white shadow-sm shadow-blue-600/20 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:shadow-blue-600/25 active:translate-y-0 sm:justify-between sm:px-4 sm:text-sm"
             >
-              <span className="inline-flex items-center gap-2.5">
+              <span className="inline-flex min-w-0 items-center gap-2 sm:gap-2.5">
                 <Droplets className="h-4 w-4 shrink-0" />
-                <span>{t.drankWater}</span>
+                <span className="truncate">{t.drankWater}</span>
               </span>
-              <kbd className="rounded bg-white/20 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold">
+              <kbd className="hidden rounded bg-white/20 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold sm:inline-block">
                 W
               </kbd>
               {waterPulseTick > 0 && (
                 <span
                   key={waterPulseTick}
                   aria-hidden="true"
-                  className="pointer-events-none absolute right-10 text-base animate-water-drop"
+                  className="pointer-events-none absolute right-6 text-base animate-water-drop sm:right-10"
                 >
                   💧
                 </span>
@@ -383,13 +383,13 @@ export function DashboardPage({
             <button
               type="button"
               onClick={onLogStand}
-              className="group flex w-full items-center justify-between whitespace-nowrap rounded-xl bg-gradient-to-r from-teal-600 to-emerald-500 px-4 py-3 text-sm font-medium text-white shadow-sm shadow-teal-600/20 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:shadow-teal-600/25 active:translate-y-0"
+              className="group flex w-full items-center justify-center whitespace-nowrap rounded-xl bg-gradient-to-r from-teal-600 to-emerald-500 px-3 py-3 text-xs font-medium text-white shadow-sm shadow-teal-600/20 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:shadow-teal-600/25 active:translate-y-0 sm:justify-between sm:px-4 sm:text-sm"
             >
-              <span className="inline-flex items-center gap-2.5">
+              <span className="inline-flex min-w-0 items-center gap-2 sm:gap-2.5">
                 <Footprints className="h-4 w-4 shrink-0" />
-                <span>{t.stoodUp}</span>
+                <span className="truncate">{t.stoodUp}</span>
               </span>
-              <kbd className="rounded bg-white/20 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold">
+              <kbd className="hidden rounded bg-white/20 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold sm:inline-block">
                 S
               </kbd>
             </button>
@@ -397,13 +397,13 @@ export function DashboardPage({
             <button
               type="button"
               onClick={() => onStartBreak(120)}
-              className="flex w-full items-center justify-between whitespace-nowrap rounded-xl border border-slate-200/90 bg-slate-50/80 px-4 py-3 text-sm font-medium text-slate-800 transition-all duration-150 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white dark:border-slate-700/90 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-800"
+              className="col-span-2 flex w-full items-center justify-center whitespace-nowrap rounded-xl border border-slate-200/90 bg-slate-50/80 px-4 py-3 text-xs font-medium text-slate-800 transition-all duration-150 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white dark:border-slate-700/90 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-800 sm:justify-between sm:text-sm"
             >
-              <span className="inline-flex items-center gap-2.5">
+              <span className="inline-flex items-center gap-2 sm:gap-2.5">
                 <Coffee className="h-4 w-4 shrink-0 text-teal-700 dark:text-teal-400" />
                 <span>{t.startBreak}</span>
               </span>
-              <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <kbd className="hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 sm:inline-block">
                 B
               </kbd>
             </button>
@@ -416,7 +416,7 @@ export function DashboardPage({
       </section>
 
       {/* Next Reminder Countdown Rings */}
-      <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-6 dark:border-slate-800/80 dark:bg-[#111A18]/95">
+      <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -502,28 +502,28 @@ export function DashboardPage({
       <FocusTimerCard settings={settings} onStartBreak={onStartBreak} />
 
       {/* Progress Cards + Interactive Water Glasses + Tip */}
-      <section className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-1 gap-3.5 sm:gap-5 md:grid-cols-2 lg:grid-cols-4">
         {/* Water Progress with interactive mini glasses */}
-        <div className="surface-card surface-interactive rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95">
+        <div className="surface-card surface-interactive rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-5">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
             <span className="text-sm font-medium">{t.waterLabel}</span>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5 sm:gap-1">
               <button
                 type="button"
                 disabled={todayStats.waterCount <= 0}
                 onClick={onDecrementWater}
                 aria-label="Remove one glass"
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 sm:h-6 sm:w-6 sm:rounded-md"
               >
-                <Minus className="h-3 w-3" />
+                <Minus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
               </button>
               <button
                 type="button"
                 onClick={onLogWater}
                 aria-label={t.drankWater}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-blue-200 bg-blue-50 text-blue-600 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-500/20 dark:text-blue-300"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-600 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-500/20 dark:text-blue-300 sm:h-6 sm:w-6 sm:rounded-md"
               >
-                <Plus className="h-3 w-3" />
+                <Plus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
               </button>
             </div>
           </div>
@@ -573,30 +573,30 @@ export function DashboardPage({
         </div>
 
         {/* Stand-up Progress */}
-        <div className="surface-card surface-interactive flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95">
+        <div className="surface-card surface-interactive flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-5">
           <div>
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1.5 text-sm font-medium">
                 <Footprints className="h-4 w-4 text-teal-600 dark:text-teal-400" />
                 <span>{t.standLabel}</span>
               </span>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5 sm:gap-1">
                 <button
                   type="button"
                   disabled={todayStats.standCount <= 0}
                   onClick={onDecrementStand}
                   aria-label="Remove one stand-up"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 sm:h-6 sm:w-6 sm:rounded-md"
                 >
-                  <Minus className="h-3 w-3" />
+                  <Minus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                 </button>
                 <button
                   type="button"
                   onClick={onLogStand}
                   aria-label={t.stoodUp}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-teal-200 bg-teal-50 text-teal-700 transition-colors hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-500/20 dark:text-teal-300"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-teal-700 transition-colors hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-500/20 dark:text-teal-300 sm:h-6 sm:w-6 sm:rounded-md"
                 >
-                  <Plus className="h-3 w-3" />
+                  <Plus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                 </button>
               </div>
             </div>
@@ -619,30 +619,30 @@ export function DashboardPage({
         </div>
 
         {/* Eye Breaks Progress */}
-        <div className="surface-card surface-interactive flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95">
+        <div className="surface-card surface-interactive flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-5">
           <div>
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1.5 text-sm font-medium">
                 <Eye className="h-4 w-4 text-sky-600 dark:text-sky-400" />
                 <span>{t.eyeLabel}</span>
               </span>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5 sm:gap-1">
                 <button
                   type="button"
                   disabled={todayStats.eyeBreakCount <= 0}
                   onClick={onDecrementEyeBreak}
                   aria-label="Remove one eye break"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 sm:h-6 sm:w-6 sm:rounded-md"
                 >
-                  <Minus className="h-3 w-3" />
+                  <Minus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                 </button>
                 <button
                   type="button"
                   onClick={onLogEyeBreak}
                   aria-label={t.eyeLabel}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-sky-200 bg-sky-50 text-sky-700 transition-colors hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-500/20 dark:text-sky-300"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-200 bg-sky-50 text-sky-700 transition-colors hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-500/20 dark:text-sky-300 sm:h-6 sm:w-6 sm:rounded-md"
                 >
-                  <Plus className="h-3 w-3" />
+                  <Plus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                 </button>
               </div>
             </div>
@@ -724,7 +724,7 @@ export function DashboardPage({
                 key={item.id}
                 type="button"
                 onClick={() => onSetMood(item.id)}
-                className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 py-2 text-xs font-medium transition-all sm:flex-none ${
+                className={`inline-flex min-h-[42px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-2 py-2 text-[11px] font-medium transition-all sm:flex-none sm:gap-1.5 sm:px-3.5 sm:text-xs ${
                   active
                     ? 'border-teal-500 bg-teal-50 text-teal-800 shadow-xs dark:border-teal-400 dark:bg-teal-500/15 dark:text-teal-200'
                     : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:bg-slate-800'

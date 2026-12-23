@@ -118,7 +118,7 @@ export function RemindersPage({
   const renderReminderRow = (r: Reminder) => (
     <div
       key={r.id}
-      className="flex flex-col gap-4 p-5 transition-colors hover:bg-slate-50/50 dark:hover:bg-slate-900/30 sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-3.5 p-4 transition-colors hover:bg-slate-50/50 dark:hover:bg-slate-900/30 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-5"
     >
       <div className="flex min-w-0 items-start gap-3.5">
         <span
@@ -165,7 +165,7 @@ export function RemindersPage({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 shrink-0">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 sm:justify-end">
         {/* Per-reminder sound selector */}
         <select
           aria-label={`${t.soundLabel}: ${r.name}`}
@@ -175,7 +175,7 @@ export function RemindersPage({
             onUpdateReminder(r.id, { sound: nextSound });
             playReminderSound(nextSound, settings.soundVolume, settings.soundMuted);
           }}
-          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 sm:h-8 sm:flex-none"
         >
           <option value="chime">{t.soundOptions.chime}</option>
           <option value="bell">{t.soundOptions.bell}</option>
@@ -183,72 +183,74 @@ export function RemindersPage({
           <option value="none">{t.soundOptions.none}</option>
         </select>
 
-        <button
-          type="button"
-          onClick={() => onTriggerNow(r)}
-          title={t.triggerNow}
-          aria-label={`${t.triggerNow}: ${r.name}`}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-teal-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-teal-300"
-        >
-          <Play className="h-3.5 w-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => openEdit(r)}
-          title={t.edit}
-          aria-label={`${t.edit}: ${r.name}`}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </button>
-
-        {r.custom && (
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
-            onClick={() => setDeleteTarget(r)}
-            title={t.delete}
-            aria-label={`${t.delete}: ${r.name}`}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-rose-900 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+            onClick={() => onTriggerNow(r)}
+            title={t.triggerNow}
+            aria-label={`${t.triggerNow}: ${r.name}`}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-teal-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-teal-300 sm:h-8 sm:w-8"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Play className="h-3.5 w-3.5" />
           </button>
-        )}
 
-        {/* Enable/disable switch */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={r.enabled}
-          aria-label={r.name}
-          onClick={() => onUpdateReminder(r.id, { enabled: !r.enabled })}
-          className={`relative ml-1 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-            r.enabled ? 'bg-teal-600 dark:bg-teal-500' : 'bg-slate-300 dark:bg-slate-700'
-          }`}
-        >
-          <span
-            className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
-              r.enabled ? 'translate-x-6' : 'translate-x-1'
+          <button
+            type="button"
+            onClick={() => openEdit(r)}
+            title={t.edit}
+            aria-label={`${t.edit}: ${r.name}`}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-8 sm:w-8"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+
+          {r.custom && (
+            <button
+              type="button"
+              onClick={() => setDeleteTarget(r)}
+              title={t.delete}
+              aria-label={`${t.delete}: ${r.name}`}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-rose-900 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 sm:h-8 sm:w-8"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {/* Enable/disable switch */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={r.enabled}
+            aria-label={r.name}
+            onClick={() => onUpdateReminder(r.id, { enabled: !r.enabled })}
+            className={`relative ml-1 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+              r.enabled ? 'bg-teal-600 dark:bg-teal-500' : 'bg-slate-300 dark:bg-slate-700'
             }`}
-          />
-        </button>
+          >
+            <span
+              className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                r.enabled ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
       </div>
     </div>
   );
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">
             {t.title}
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t.subtitle}</p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">{t.subtitle}</p>
         </div>
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
+          className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400 sm:w-auto"
         >
           <Plus className="h-4 w-4" />
           <span>{t.addCustom}</span>
@@ -256,8 +258,8 @@ export function RemindersPage({
       </div>
 
       {/* Smart Rules & Do Not Disturb */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 lg:col-span-7">
+      <section className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
+        <div className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 lg:col-span-7">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -294,8 +296,8 @@ export function RemindersPage({
             </button>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 sm:flex-row sm:items-center sm:gap-2 sm:text-sm sm:font-normal sm:text-slate-700 sm:dark:text-slate-200">
               <span>{t.startTime}</span>
               <input
                 type="time"
@@ -306,10 +308,10 @@ export function RemindersPage({
                     workingHours: { ...settings.workingHours, start: e.target.value },
                   })
                 }
-                className="font-mono-num rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900"
+                className="font-mono-num w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 sm:w-auto sm:py-1.5"
               />
             </label>
-            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 sm:flex-row sm:items-center sm:gap-2 sm:text-sm sm:font-normal sm:text-slate-700 sm:dark:text-slate-200">
               <span>{t.endTime}</span>
               <input
                 type="time"
@@ -320,7 +322,7 @@ export function RemindersPage({
                     workingHours: { ...settings.workingHours, end: e.target.value },
                   })
                 }
-                className="font-mono-num rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900"
+                className="font-mono-num w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 sm:w-auto sm:py-1.5"
               />
             </label>
           </div>

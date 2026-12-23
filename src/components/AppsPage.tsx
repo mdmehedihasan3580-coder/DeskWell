@@ -317,14 +317,14 @@ export function AppsPage({
     : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header + Controls */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">
             {t.title}
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t.subtitle}</p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">{t.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -863,7 +863,7 @@ export function AppsPage({
                                 </span>
                               )}
                             </div>
-                            <p className="font-mono-num mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            <p className="font-mono-num mt-0.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400 sm:truncate">
                               {t.firstActive}: {formatClockTimeWithSeconds(item.firstStartTs, lang, bn)}{' '}
                               · {t.lastActive}: {formatClockTimeWithSeconds(item.lastEndTs, lang, bn)}{' '}
                               ·{' '}
@@ -915,7 +915,7 @@ export function AppsPage({
                             onChange={(e) =>
                               onSetAppCategory(item.appName, e.target.value as AppCategory)
                             }
-                            className="h-6 rounded-md border border-slate-200 bg-white px-1.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 sm:h-6 sm:rounded-md sm:px-1.5"
                           >
                             {APP_CATEGORY_LIST.map((cat) => (
                               <option key={cat} value={cat}>
@@ -940,7 +940,7 @@ export function AppsPage({
                                 onSetAppDailyLimit(item.appName, Number(val));
                               }
                             }}
-                            className="h-6 rounded-md border border-slate-200 bg-white px-1.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 sm:h-6 sm:rounded-md sm:px-1.5"
                           >
                             <option value="">{t.noLimit}</option>
                             <option value="30">{formatDigits(30, lang, bn)} {t.limitMinutesUnit}</option>
@@ -1086,15 +1086,15 @@ export function AppsPage({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                <div className="relative w-full sm:w-auto">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t.searchPlaceholder}
-                    className="h-8 w-44 rounded-lg border border-slate-200 bg-white pl-8 pr-2.5 text-xs text-slate-800 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:w-52"
+                    className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-8 pr-2.5 text-xs text-slate-800 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:h-8 sm:w-52"
                   />
                 </div>
 
@@ -1154,7 +1154,51 @@ export function AppsPage({
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile stacked session cards (zero horizontal scroll) */}
+            <div className="divide-y divide-slate-100 dark:divide-slate-800/80 sm:hidden">
+              {filteredSessions.map((s) => (
+                <div key={s.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <AppIcon
+                      appName={s.appName}
+                      iconDataUrl={appIcons[s.appName]}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                        {s.appName}
+                      </p>
+                      {titlesEnabled && s.windowTitle && (
+                        <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          {s.windowTitle}
+                        </p>
+                      )}
+                      <p className="font-mono-num mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        {formatClockTimeWithSeconds(s.startTs, lang, bn)} –{' '}
+                        {formatClockTimeWithSeconds(s.endTs, lang, bn)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="font-mono-num text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      {formatDurationPrecise((s.endTs - s.startTs) / 1000, lang, bn)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteSession(s.id)}
+                      aria-label={t.deleteSession}
+                      title={t.deleteSession}
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop / tablet full data table */}
+            <div className="hidden overflow-x-auto sm:block">
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50/70 text-xs font-medium text-slate-500 dark:bg-slate-900/50 dark:text-slate-400">
                   <tr>

@@ -208,9 +208,9 @@ export function SettingsPage({
           : t.notifDefault;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">
           {t.title}
         </h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t.subtitle}</p>

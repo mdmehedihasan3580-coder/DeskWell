@@ -259,7 +259,7 @@ export function WeeklyScreenTimeCard({
   const topAppSec = selectedDayApps[0]?.totalSec ?? 0;
 
   return (
-    <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
+    <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
       {/* Top Bar: title + centered mode selector + compact 7-day summary */}
       <div className="relative flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -374,7 +374,7 @@ export function WeeklyScreenTimeCard({
           })}
 
           {/* 7 clickable bar columns */}
-          <div className="relative z-10 grid h-full grid-cols-7 items-end gap-2 px-1 sm:gap-3.5 sm:px-3">
+          <div className="relative z-10 grid h-full grid-cols-7 items-end gap-1.5 px-0.5 sm:gap-3.5 sm:px-3">
             {days.map((day) => {
               const isSelected = day.date === selectedDate;
               const isHovered = day.date === hoveredDate;

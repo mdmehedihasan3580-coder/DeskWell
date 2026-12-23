@@ -4,10 +4,12 @@ import {
   BarChart3,
   BellOff,
   BellRing,
+  ChevronRight,
   Clock,
   LayoutDashboard,
   Monitor,
   Moon,
+  MoreHorizontal,
   Pause,
   Play,
   Settings,
@@ -46,6 +48,9 @@ const NAV_ITEMS: Array<{ id: NavPage; icon: React.ComponentType<{ className?: st
   { id: 'settings', icon: Settings },
 ];
 
+const MOBILE_PRIMARY_IDS: NavPage[] = ['dashboard', 'reminders', 'timeline', 'apps'];
+const MOBILE_MORE_IDS: NavPage[] = ['screentime', 'history', 'settings'];
+
 export function Layout({
   activePage,
   onNavigate,
@@ -65,6 +70,7 @@ export function Layout({
   const t = TRANSLATIONS[settings.language];
   const lang = settings.language;
   const bnDigits = settings.useBengaliNumerals;
+  const moreLabel = lang === 'bn' ? 'আরও' : 'More';
 
   const formattedDate = formatFriendlyDate(todayKey, lang, bnDigits, {
     weekday: 'long',
@@ -75,6 +81,9 @@ export function Layout({
   const [isDarkActive, setIsDarkActive] = useState<boolean>(
     () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
   );
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  const isMorePageActive = MOBILE_MORE_IDS.includes(activePage);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -96,6 +105,15 @@ export function Layout({
     const interval = window.setInterval(syncPeriod, 5 * 60_000);
     return () => window.clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [moreOpen]);
 
   const scoreRatio = Math.max(0, Math.min(1, todayStats.score / 100));
 
@@ -122,6 +140,11 @@ export function Layout({
       </svg>
     </div>
   );
+
+  const handleMobileNav = (page: NavPage) => {
+    setMoreOpen(false);
+    onNavigate(page);
+  };
 
   return (
     <div className="flex min-h-screen overflow-x-clip text-slate-900 transition-colors dark:text-slate-100">
@@ -197,15 +220,23 @@ export function Layout({
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Responsive Top Bar (compact on mobile, roomy on desktop) */}
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200/70 bg-white/80 px-4 backdrop-blur-xl dark:border-slate-800/70 dark:bg-[#0E1514]/80 md:h-16 md:gap-6 md:px-6 lg:px-8">
-          {/* Mobile: Brand Logo + Name | Desktop: Today's date & status */}
+        {/* Responsive Top Bar (calm & roomy on phones, full controls on desktop) */}
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2.5 border-b border-slate-200/70 bg-white/85 px-3.5 backdrop-blur-xl dark:border-slate-800/70 dark:bg-[#0E1514]/88 sm:px-5 md:h-16 md:gap-6 md:px-6 lg:px-8">
+          {/* Mobile: Brand Logo + Name (+ subtle status dot) | Desktop: Today's date & status */}
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex items-center gap-2 md:hidden">
+            <div className="flex min-w-0 items-center gap-2 md:hidden">
               {brandLogo}
-              <span className="whitespace-nowrap text-[15px] font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+              <span className="truncate whitespace-nowrap text-[15px] font-semibold tracking-tight text-slate-900 dark:text-slate-50">
                 {t.brandName}
               </span>
+              {(settings.isPaused || settings.dnd.enabled) && (
+                <span
+                  aria-label={settings.isPaused ? t.topbar.pausedStatus : t.topbar.dndActive}
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    settings.isPaused ? 'bg-amber-500' : 'bg-blue-500'
+                  }`}
+                />
+              )}
             </div>
 
             <div className="hidden min-w-0 items-center gap-3 md:flex">
@@ -235,14 +266,14 @@ export function Layout({
             </div>
           </div>
 
-          {/* Right Controls (auto-compact on mobile so nothing ever wraps or overflows) */}
+          {/* Right Controls (decluttered on phones — DND also accessible inside More sheet) */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {/* Quick Focus / DND button (text on sm+, icon-only on narrow phones) */}
+            {/* Quick Focus / DND button (hidden on narrow phones < sm to keep header spacious) */}
             <button
               type="button"
               onClick={onToggleQuickDnd}
               aria-label={settings.dnd.enabled ? t.dashboard.quickDndOff : t.dashboard.quickDndOn}
-              className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors sm:px-3 ${
+              className={`hidden h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors sm:inline-flex sm:px-3 ${
                 settings.dnd.enabled
                   ? 'bg-blue-600 text-white hover:bg-blue-700'
                   : 'border border-slate-200/90 bg-white/80 text-slate-700 hover:bg-slate-50 dark:border-slate-700/90 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800'
@@ -332,40 +363,178 @@ export function Layout({
         )}
 
         {/* Viewport content (extra bottom padding on mobile for bottom tab bar) */}
-        <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-24 pt-5 sm:px-5 md:px-6 md:py-7 lg:px-8">
+        <main className="mx-auto w-full max-w-[1200px] flex-1 px-3.5 pb-24 pt-4 sm:px-5 md:px-6 md:py-7 lg:px-8">
           <div key={activePage} className="animate-page-enter">
             {children}
           </div>
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar (only visible < md) */}
+      {/* Mobile "More" Slide-Up Sheet (< md) */}
+      {moreOpen && (
+        <div
+          className="fixed inset-0 z-40 flex items-end bg-slate-950/45 backdrop-blur-xs md:hidden"
+          onClick={() => setMoreOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={moreLabel}
+        >
+          <div
+            className="w-full rounded-t-3xl border-t border-slate-200/80 bg-white px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl animate-gentle-pop dark:border-slate-800 dark:bg-[#101917]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Grab handle */}
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-300/80 dark:bg-slate-700" />
+
+            <div className="mb-4 flex items-center justify-between px-1">
+              <div className="flex items-center gap-3">
+                <CountdownRing
+                  progress={scoreRatio}
+                  size={40}
+                  strokeWidth={4}
+                  gradientColors={['#0D9488', '#2563EB']}
+                >
+                  <span className="font-mono-num text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+                    {formatDigits(todayStats.score, lang, bnDigits)}
+                  </span>
+                </CountdownRing>
+                <div>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                    {t.dashboard.dailySummaryLabel}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {formattedDate}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMoreOpen(false)}
+                aria-label={t.common.close}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Secondary Pages */}
+            <div className="space-y-2">
+              {MOBILE_MORE_IDS.map((id) => {
+                const item = NAV_ITEMS.find((n) => n.id === id)!;
+                const Icon = item.icon;
+                const active = activePage === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleMobileNav(id)}
+                    className={`flex w-full items-center justify-between rounded-2xl px-4 py-3.5 text-left transition-colors ${
+                      active
+                        ? 'bg-teal-50 text-teal-800 ring-1 ring-teal-200/80 dark:bg-teal-500/15 dark:text-teal-200 dark:ring-teal-500/30'
+                        : 'bg-slate-50 text-slate-800 hover:bg-slate-100 dark:bg-slate-900/75 dark:text-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 text-sm font-medium">
+                      <Icon className={`h-5 w-5 ${active ? 'text-teal-700 dark:text-teal-300' : 'text-slate-500 dark:text-slate-400'}`} />
+                      <span>{t.nav[id]}</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-slate-400" />
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Quick Mobile Actions (DND + Pause) */}
+            <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800/80">
+              <button
+                type="button"
+                onClick={() => {
+                  onToggleQuickDnd();
+                  setMoreOpen(false);
+                }}
+                className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold transition-colors ${
+                  settings.dnd.enabled
+                    ? 'bg-blue-600 text-white'
+                    : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                }`}
+              >
+                <BellOff className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  {settings.dnd.enabled ? t.dashboard.quickDndOff : t.dashboard.quickDndOn}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onTogglePause();
+                  setMoreOpen(false);
+                }}
+                className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold transition-colors ${
+                  settings.isPaused
+                    ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
+                    : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                }`}
+              >
+                {settings.isPaused ? (
+                  <Play className="h-4 w-4 shrink-0" />
+                ) : (
+                  <Pause className="h-4 w-4 shrink-0" />
+                )}
+                <span className="truncate">
+                  {settings.isPaused ? t.topbar.resume : t.topbar.pause}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom Navigation Bar — Clean 5-tab layout with readable full labels (< md) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200/80 bg-white/90 px-1.5 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#0E1514]/92 md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200/80 bg-white/94 px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] backdrop-blur-xl dark:border-slate-800/85 dark:bg-[#0E1514]/94 md:hidden"
       >
-        <div className="grid grid-cols-7 gap-0.5">
-          {NAV_ITEMS.map(({ id, icon: Icon }) => {
-            const active = activePage === id;
+        <div className="grid grid-cols-5 gap-1">
+          {MOBILE_PRIMARY_IDS.map((id) => {
+            const item = NAV_ITEMS.find((n) => n.id === id)!;
+            const Icon = item.icon;
+            const active = activePage === id && !moreOpen;
             return (
               <button
                 key={id}
                 type="button"
-                onClick={() => onNavigate(id)}
+                onClick={() => handleMobileNav(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-medium transition-colors ${
+                className={`flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1 text-[11px] font-medium transition-colors ${
                   active
-                    ? 'bg-teal-50/90 text-teal-800 dark:bg-teal-500/15 dark:text-teal-300'
+                    ? 'bg-teal-50 text-teal-800 dark:bg-teal-500/18 dark:text-teal-300'
                     : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
-                <Icon className="h-[18px] w-[18px] shrink-0" />
-                <span className="max-w-full truncate whitespace-nowrap leading-tight">
+                <Icon className="h-[19px] w-[19px] shrink-0" />
+                <span className="max-w-full truncate whitespace-nowrap leading-none">
                   {t.nav[id]}
                 </span>
               </button>
             );
           })}
+
+          <button
+            type="button"
+            onClick={() => setMoreOpen((v) => !v)}
+            aria-expanded={moreOpen}
+            className={`relative flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1 text-[11px] font-medium transition-colors ${
+              moreOpen || isMorePageActive
+                ? 'bg-teal-50 text-teal-800 dark:bg-teal-500/18 dark:text-teal-300'
+                : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+            }`}
+          >
+            <MoreHorizontal className="h-[19px] w-[19px] shrink-0" />
+            <span className="max-w-full truncate whitespace-nowrap leading-none">
+              {moreLabel}
+            </span>
+          </button>
         </div>
       </nav>
 
@@ -373,7 +542,7 @@ export function Layout({
       {toasts.length > 0 && (
         <div
           aria-live="polite"
-          className="fixed bottom-20 left-4 right-4 z-50 flex flex-col gap-2 md:bottom-5 md:left-auto md:right-5 md:max-w-sm"
+          className="fixed bottom-24 left-3.5 right-3.5 z-50 flex flex-col gap-2 md:bottom-5 md:left-auto md:right-5 md:max-w-sm"
         >
           {toasts.map((toast) => (
             <div

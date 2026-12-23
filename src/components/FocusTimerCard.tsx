@@ -135,8 +135,8 @@ export function FocusTimerCard({ settings, onStartBreak }: FocusTimerCardProps) 
   };
 
   return (
-    <section className="surface-card flex flex-col justify-between gap-5 rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:flex-row sm:items-center sm:p-6">
-      <div className="flex items-center gap-4 sm:gap-5">
+    <section className="surface-card flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:flex-row sm:items-center sm:gap-5 sm:p-6">
+      <div className="flex items-center gap-3.5 sm:gap-5">
         <CountdownRing
           progress={state.completed ? 1 : progress}
           size={88}

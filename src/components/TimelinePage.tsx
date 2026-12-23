@@ -602,13 +602,13 @@ export function TimelinePage({
       {/* Header + Date Picker */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">
             {t.title}
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t.subtitle}</p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">{t.subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => handleChangeDate(shiftDateKey(selectedDate, -1))}
@@ -649,7 +649,7 @@ export function TimelinePage({
       </div>
 
       {/* Zoomable 24-Hour-to-Second Timeline */}
-      <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
+      <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
         {/* Legend + Limit status */}
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-slate-300">
@@ -688,9 +688,9 @@ export function TimelinePage({
 
         {/* Zoom & Interaction Mode Toolbar */}
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2 dark:border-slate-800/80 dark:bg-slate-900/55">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {/* Select / Pan Toggle */}
-            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800">
+            <div className="inline-flex shrink-0 items-center rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800">
               <button
                 type="button"
                 onClick={() => setInteractionMode('select')}
@@ -720,7 +720,7 @@ export function TimelinePage({
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
               {ZOOM_PRESETS.map((preset) => {
                 const active = Math.abs(viewSpan - preset.spanMs) / preset.spanMs < 0.08;
                 return (
@@ -793,7 +793,7 @@ export function TimelinePage({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           onPointerLeave={handlePointerLeave}
-          className={`relative h-16 w-full touch-none select-none overflow-hidden rounded-xl border border-slate-200 bg-slate-50 timeline-off-pattern dark:border-slate-800 dark:bg-slate-900/60 ${
+          className={`relative h-[72px] w-full touch-none select-none overflow-hidden rounded-xl border border-slate-200 bg-slate-50 timeline-off-pattern dark:border-slate-800 dark:bg-slate-900/60 sm:h-16 ${
             dragKind === 'resize-start' || dragKind === 'resize-end'
               ? 'cursor-ew-resize'
               : interactionMode === 'pan' && isZoomed

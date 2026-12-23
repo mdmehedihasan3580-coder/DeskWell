@@ -242,21 +242,21 @@ export function HistoryPage({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header + Range Segmented Toggle */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">
             {t.title}
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t.subtitle}</p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">{t.subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-900">
+        <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-900 sm:flex sm:items-center">
           <button
             type="button"
             onClick={() => setRange('week')}
-            className={`whitespace-nowrap rounded-lg px-4 py-1.5 text-xs font-medium transition-colors ${
+            className={`whitespace-nowrap rounded-lg px-4 py-2 text-xs font-medium transition-colors sm:py-1.5 ${
               range === 'week'
                 ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
@@ -279,8 +279,8 @@ export function HistoryPage({
       </div>
 
       {/* Weekly Summary Insight + Streaks */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card lg:col-span-6">
+      <section className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
+        <div className="rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card lg:col-span-6">
           <h2 className="text-sm font-semibold text-teal-700 dark:text-teal-400">
             {t.insightsTitle}
           </h2>
@@ -296,16 +296,16 @@ export function HistoryPage({
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 lg:col-span-6">
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:col-span-6">
+          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card">
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
               <span className="text-xs font-medium">{t.waterStreak}</span>
               <Flame className="h-4 w-4 text-blue-600 dark:text-blue-400" />
             </div>
             <div className="mt-4">
-              <p className="font-mono-num text-3xl font-semibold text-slate-900 dark:text-slate-50">
+              <p className="font-mono-num text-2xl font-semibold text-slate-900 dark:text-slate-50 sm:text-3xl">
                 {formatDigits(waterStreak, lang, bn)}{' '}
-                <span className="text-sm font-normal text-slate-400">{t.daysUnit}</span>
+                <span className="text-xs font-normal text-slate-400 sm:text-sm">{t.daysUnit}</span>
               </p>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {t.goalLabel}: {formatDigits(settings.dailyGoals.water, lang, bn)}{' '}
@@ -314,15 +314,15 @@ export function HistoryPage({
             </div>
           </div>
 
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card">
+          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card">
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
               <span className="text-xs font-medium">{t.standStreak}</span>
               <Footprints className="h-4 w-4 text-teal-600 dark:text-teal-400" />
             </div>
             <div className="mt-4">
-              <p className="font-mono-num text-3xl font-semibold text-slate-900 dark:text-slate-50">
+              <p className="font-mono-num text-2xl font-semibold text-slate-900 dark:text-slate-50 sm:text-3xl">
                 {formatDigits(standStreak, lang, bn)}{' '}
-                <span className="text-sm font-normal text-slate-400">{t.daysUnit}</span>
+                <span className="text-xs font-normal text-slate-400 sm:text-sm">{t.daysUnit}</span>
               </p>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {t.goalLabel}: {formatDigits(settings.dailyGoals.stand, lang, bn)}{' '}
@@ -334,7 +334,7 @@ export function HistoryPage({
       </section>
 
       {/* This Week vs Last Week Comparison Card */}
-      <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
+      <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
             {t.compareTitle}

@@ -16,7 +16,7 @@ Each platform is cleanly isolated so you can copy, move, or split any platform i
 ```text
 DeskWell/
 ├── src/                      # Shared React + TypeScript UI (web, Electron, Rust, Android)
-│   ├── app-icons/            # 587 bundled offline SVG app icons + alias matcher (README inside)
+│   ├── app-icons/            # 1,188 categorized offline SVG app icons + alias matcher (README inside)
 │   ├── components/           # UI pages & components
 │   ├── hooks/                # State, idle detection, reminders, timers
 │   └── utils/                # Helpers (includes tauriBridge.ts for Rust mode)
