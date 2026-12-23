@@ -45,6 +45,7 @@ win:
 nsis:
   artifactName: DeskWell-Setup-${version}.${ext}
   installerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   oneClick: false
   allowToChangeInstallationDirectory: true

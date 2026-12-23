@@ -255,6 +255,7 @@ export interface DesktopUninstallResult {
 
 export interface DeskWellDesktopBridge {
   isDesktop: boolean;
+  engine?: 'electron' | 'rust';
   platform?: string;
   getIdleTimeSeconds: () => Promise<number>;
   getSystemUptimeSeconds: () => Promise<number>;

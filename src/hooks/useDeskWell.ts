@@ -57,8 +57,11 @@ import { useIdleDetector } from './useIdleDetector';
 import { useNotifications } from './useNotifications';
 import { useTabLock } from './useTabLock';
 
-// If delta between ticks exceeds this threshold, treat as laptop sleep / closed app
-const SLEEP_GAP_MS = 90_000;
+// If delta between ticks exceeds this threshold, treat as laptop sleep / closed app.
+// Using 5 minutes avoids silently discarding activity during OS/WebView2 background timer throttling.
+const SLEEP_GAP_MS = 5 * 60_000;
+// Keep active-app attribution tight so sleep gaps don't inflate the last open app.
+const APP_POLL_GAP_MS = 90_000;
 // Merge reminders due within this window so two popups never fire simultaneously
 const MERGE_WINDOW_MS = 120_000;
 // Keep rolling raw sessions for 45 days to stay well inside localStorage quotas
@@ -157,7 +160,7 @@ function appendSessionInterval(
       last &&
       last.date === seg.date &&
       last.type === type &&
-      seg.startTs - last.endTs <= 5_000
+      seg.startTs - last.endTs <= 10_000
     ) {
       next[next.length - 1] = {
         ...last,
@@ -270,6 +273,12 @@ export function useDeskWell() {
   const isIdleRef = useRef<boolean>(false);
   const isLeaderRef = useRef<boolean>(true);
   const queueRef = useRef<QueuedReminderGroup[]>([]);
+  const notificationsRef = useRef(notifications);
+  const pushToastRef = useRef<(
+    text: string,
+    tone?: ToastMessage['tone'],
+    undo?: { label: string; onUndo: () => void }
+  ) => void>(() => {});
   const baseTitleRef = useRef<string>(
     typeof document !== 'undefined' ? document.title : 'DeskWell'
   );
@@ -279,6 +288,7 @@ export function useDeskWell() {
   isIdleRef.current = isIdle;
   isLeaderRef.current = isLeader;
   queueRef.current = reminderQueue;
+  notificationsRef.current = notifications;
 
   const pushToast = useCallback(
     (
@@ -297,6 +307,7 @@ export function useDeskWell() {
     },
     []
   );
+  pushToastRef.current = pushToast;
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -619,7 +630,7 @@ export function useDeskWell() {
                   buildReminderPopupPayload(merged, next.settings)
                 );
               } else {
-                notifications.sendNotification(title, body);
+                notificationsRef.current.sendNotification(title, body);
               }
             }, 0);
 
@@ -654,7 +665,7 @@ export function useDeskWell() {
       document.removeEventListener('visibilitychange', onVisibility);
       unsubscribeResume?.();
     };
-  }, [notifications]);
+  }, []);
 
   // Real active-app tracking loop (Desktop Electron only, 100% offline local storage)
   const trackAppUsageEnabled = data.settings.trackAppUsage !== false;
@@ -689,7 +700,7 @@ export function useDeskWell() {
         const iconDataUrl = info.iconDataUrl;
 
         const prevPoll = lastAppPollRef.current;
-        if (prevPoll && now > prevPoll.ts && now - prevPoll.ts <= SLEEP_GAP_MS) {
+        if (prevPoll && now > prevPoll.ts && now - prevPoll.ts <= APP_POLL_GAP_MS) {
           let limitHitInfo: { app: string; limitMin: number } | null = null;
           setData((prev) => {
             const appendedAppSessions = appendAppSessionInterval(
@@ -744,13 +755,13 @@ export function useDeskWell() {
 
           window.setTimeout(() => {
             if (!limitHitInfo) return;
-            const lang = data.settings.language;
+            const lang = latestDataRef.current.settings.language;
             const msg = interpolate(TRANSLATIONS[lang].apps.limitReachedToast, {
               app: limitHitInfo.app,
               m: String(limitHitInfo.limitMin),
             });
-            pushToast(msg, 'amber');
-            notifications.sendNotification(TRANSLATIONS[lang].brandName, msg);
+            pushToastRef.current(msg, 'amber');
+            notificationsRef.current.sendNotification(TRANSLATIONS[lang].brandName, msg);
           }, 0);
         } else if (iconDataUrl) {
           setData((prev) =>
@@ -792,7 +803,7 @@ export function useDeskWell() {
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [data.settings.isPaused, data.settings.language, trackAppUsageEnabled, trackWindowTitlesEnabled, pushToast, notifications]);
+  }, [data.settings.isPaused, trackAppUsageEnabled, trackWindowTitlesEnabled]);
 
   // Auto-finish break when its countdown ends
   useEffect(() => {

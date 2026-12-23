@@ -1010,7 +1010,13 @@ export function SettingsPage({
 
       {appVersion && (
         <p className="pt-1 text-center font-mono-num text-[11px] text-slate-400 dark:text-slate-500">
-          DeskWell v{appVersion} · 100% Offline
+          DeskWell v{appVersion} ·{' '}
+          {window.deskwellDesktop?.engine === 'rust'
+            ? 'Rust'
+            : isDesktopApp
+              ? 'Electron'
+              : 'Web'}{' '}
+          · 100% Offline
         </p>
       )}
 

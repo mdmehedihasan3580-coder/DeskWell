@@ -304,6 +304,7 @@ function revealPopupWithPayload(payload) {
     // Not supported on all OS versions
   }
   popupWindow.show();
+  popupWindow.setAlwaysOnTop(true, 'screen-saver');
   popupWindow.moveTop();
   popupWindow.focus();
 }
@@ -358,6 +359,13 @@ function showReminderPopup(payload) {
   });
 
   popupWindow.loadFile(path.join(__dirname, 'reminder-popup.html'));
+
+  // Safety fallback in case deskwell:popup-ready misses or races on first cold load
+  popupWindow.webContents.once('did-finish-load', () => {
+    if (pendingPopupPayload && popupWindow && !popupWindow.isDestroyed() && !popupWindow.isVisible()) {
+      revealPopupWithPayload(pendingPopupPayload);
+    }
+  });
 
   popupWindow.on('closed', () => {
     popupWindow = null;
@@ -904,6 +912,25 @@ async function getCurrentActiveApp() {
     else if (process.platform === 'darwin') info = await getActiveAppMac();
     else if (process.platform === 'linux') info = await getActiveAppLinux();
     if (!info || !info.appName) return null;
+    const rawProc = String(info.processName || info.appName).replace(/\.exe$/i, '').trim().toLowerCase();
+    if (
+      rawProc === 'lockapp' ||
+      rawProc === 'logonui' ||
+      rawProc === 'searchhost' ||
+      rawProc === 'searchapp' ||
+      rawProc === 'startmenuexperiencehost' ||
+      rawProc === 'shellexperiencehost' ||
+      rawProc === 'textinputhost' ||
+      rawProc === 'screenclippinghost'
+    ) {
+      return null;
+    }
+    if (rawProc === 'applicationframehost') {
+      const cleanTitle = String(info.windowTitle || '').trim();
+      if (!cleanTitle) return null;
+      info.appName = cleanTitle;
+      info.processName = cleanTitle;
+    }
     const iconDataUrl = info.exePath ? await resolveExeIconDataUrl(info.exePath) : undefined;
     return {
       appName: info.appName,

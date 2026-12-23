@@ -37,6 +37,7 @@ export function installTauriDesktopBridge(): void {
 
   window.deskwellDesktop = {
     isDesktop: true,
+    engine: 'rust',
     platform: 'win32',
     getIdleTimeSeconds: () => invoke<number>('get_idle_time').catch(() => 0),
     getSystemUptimeSeconds: () => invoke<number>('get_uptime').catch(() => 0),

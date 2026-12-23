@@ -90,6 +90,16 @@ const FRIENDLY_NAMES: Record<string, string> = {
   iterm2: 'iTerm2',
   steam: 'Steam',
   steamwebhelper: 'Steam',
+  steamservice: 'Steam',
+  gameoverlayui: 'Steam',
+  phoneexperiencehost: 'Phone Link',
+  yourphone: 'Phone Link',
+  'phone link': 'Phone Link',
+  dellhost: 'Dell Host',
+  'dell host': 'Dell Host',
+  'dell.techhub': 'Dell TechHub',
+  dellsupportassist: 'Dell SupportAssist',
+  mydell: 'MyDell',
 };
 
 const APP_COLOR_MAP: Record<string, string> = {
@@ -143,6 +153,11 @@ const APP_COLOR_MAP: Record<string, string> = {
   'Windows Terminal': '#1E293B',
   PowerShell: '#012456',
   Steam: '#171A21',
+  'Phone Link': '#0EA5E9',
+  'Dell Host': '#007DB8',
+  'Dell TechHub': '#007DB8',
+  'Dell SupportAssist': '#007DB8',
+  MyDell: '#007DB8',
   DeskWell: '#0D9488',
   'DeskWell (Rust)': '#0D9488',
 };
@@ -249,6 +264,7 @@ const DEFAULT_CATEGORY_MAP: Record<string, AppCategory> = {
   'microsoft teams': 'communication',
   zoom: 'communication',
   outlook: 'communication',
+  'phone link': 'communication',
   // Browser
   'google chrome': 'browser',
   'microsoft edge': 'browser',

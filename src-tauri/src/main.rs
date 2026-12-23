@@ -177,10 +177,29 @@ mod win_native {
                 return None;
             }
 
+            // Skip transient Windows shell overlays so App Usage stays clean
+            let lower_stem = stem.to_ascii_lowercase();
+            if matches!(
+                lower_stem.as_str(),
+                "lockapp"
+                    | "logonui"
+                    | "searchhost"
+                    | "searchapp"
+                    | "startmenuexperiencehost"
+                    | "shellexperiencehost"
+                    | "textinputhost"
+                    | "screenclippinghost"
+            ) {
+                return None;
+            }
+
             // Microsoft Store / UWP apps (WhatsApp, Calculator, Photos, Store, etc.)
             // report ApplicationFrameHost.exe as the outer frame process.
             let is_uwp_frame = stem.eq_ignore_ascii_case("ApplicationFrameHost");
-            let resolved_name = if is_uwp_frame && !window_title.is_empty() {
+            if is_uwp_frame && window_title.is_empty() {
+                return None;
+            }
+            let resolved_name = if is_uwp_frame {
                 window_title.clone()
             } else {
                 stem
@@ -426,8 +445,18 @@ fn uninstall_app(app: AppHandle) -> UninstallResult {
 
 #[tauri::command]
 fn show_reminder_window(app: AppHandle) {
-    // Lightweight approach: bring the existing main window up instead of spawning a second WebView2
-    show_main_window(&app);
+    // Lightweight approach: bring the existing main window above active apps instead of spawning a second WebView2
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.set_always_on_top(true);
+        let _ = win.show();
+        let _ = win.set_focus();
+        let win_clone = win.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            let _ = win_clone.set_always_on_top(false);
+        });
+    }
 }
 
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -516,6 +545,14 @@ fn main() {
             }
         })
         .setup(|app| {
+            // Enable auto-start once on very first launch (respects later user toggles)
+            let data_dir = default_data_dir(app.handle());
+            let marker = data_dir.join(".autostart-initialized");
+            if !marker.exists() {
+                let _ = fs::create_dir_all(&data_dir);
+                let _ = app.autolaunch().enable();
+                let _ = fs::write(&marker, "1");
+            }
             // Hide main window on boot if started with --hidden
             if std::env::args().any(|a| a == "--hidden") {
                 if let Some(win) = app.get_webview_window("main") {

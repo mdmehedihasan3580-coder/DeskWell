@@ -14,15 +14,6 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  Cell,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import type { AppCategory, AppSettings, AppUsageSession } from '../types';
 import {
   APP_CATEGORY_LIST,
@@ -262,16 +253,16 @@ export function AppsPage({
     return best;
   }, [daySessions]);
 
-  const chartData = useMemo(
-    () =>
-      summaries.slice(0, 8).map((item) => ({
-        name: item.appName,
-        minutes: Number((item.totalSec / 60).toFixed(1)),
-        totalSec: item.totalSec,
-        color: item.color,
-      })),
-    [summaries]
-  );
+  const chartData = useMemo(() => {
+    const items = summaries.slice(0, 8);
+    const maxSec = items.reduce((max, item) => Math.max(max, item.totalSec), 0);
+    return items.map((item) => ({
+      name: item.appName,
+      totalSec: item.totalSec,
+      color: item.color,
+      pct: maxSec > 0 ? (item.totalSec / maxSec) * 100 : 0,
+    }));
+  }, [summaries]);
 
   const filteredSessions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1008,52 +999,70 @@ export function AppsPage({
               </div>
             </section>
 
-            {/* Recharts Top Apps Comparison */}
+            {/* Top Apps Comparison (deterministic horizontal bars) */}
             <section className="surface-card flex flex-col rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 lg:col-span-5">
-              <h2 className="mb-4 text-base font-semibold text-slate-900 dark:text-slate-100">
-                {t.chartTitle}
-              </h2>
-              <div className="min-h-[260px] flex-1">
-                <ResponsiveContainer width="100%" height={Math.max(240, chartData.length * 40)}>
-                  <BarChart
-                    data={chartData}
-                    layout="vertical"
-                    margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
-                  >
-                    <XAxis
-                      type="number"
-                      tickFormatter={(v) => `${formatDigits(v, lang, bn)}m`}
-                      tick={{ fontSize: 11, fill: '#94A3B8' }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="name"
-                      width={104}
-                      tick={{ fontSize: 11, fill: '#64748B' }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <Tooltip
-                      cursor={{ fill: 'rgba(13,148,136,0.06)' }}
-                      contentStyle={{
-                        borderRadius: '10px',
-                        border: '1px solid rgba(148,163,184,0.3)',
-                        fontSize: '12px',
-                      }}
-                      formatter={(_value, _name, item) => {
-                        const sec = Number((item.payload as { totalSec?: number })?.totalSec ?? 0);
-                        return [formatDurationPrecise(sec, lang, bn), t.colDuration];
-                      }}
-                    />
-                    <Bar dataKey="minutes" radius={[0, 6, 6, 0]} maxBarSize={24}>
-                      {chartData.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  {t.chartTitle}
+                </h2>
+                {chartData.length > 0 && (
+                  <span className="font-mono-num text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                    {formatDurationShort(chartData[0].totalSec, lang, bn)}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-1 flex-col justify-start gap-3">
+                {chartData.map((entry) => {
+                  const isSelected = selectedAppFilter === entry.name;
+                  const sharePct =
+                    totalSec > 0 ? Math.round((entry.totalSec / totalSec) * 100) : 0;
+                  const widthPct =
+                    entry.totalSec > 0 ? Math.max(2, Math.min(100, entry.pct)) : 0;
+                  return (
+                    <button
+                      key={entry.name}
+                      type="button"
+                      onClick={() =>
+                        setSelectedAppFilter((cur) => (cur === entry.name ? null : entry.name))
+                      }
+                      title={`${entry.name} — ${formatDurationPrecise(entry.totalSec, lang, bn)} (${formatDigits(sharePct, lang, bn)}%)`}
+                      className={`group w-full rounded-xl px-2 py-1.5 text-left transition-colors ${
+                        isSelected
+                          ? 'bg-teal-50/90 ring-1 ring-teal-300/80 dark:bg-teal-950/35 dark:ring-teal-800/70'
+                          : 'hover:bg-slate-50/90 dark:hover:bg-slate-900/60'
+                      }`}
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: entry.color }}
+                          />
+                          <span className="truncate text-xs font-medium text-slate-700 group-hover:text-slate-900 dark:text-slate-200 dark:group-hover:text-white">
+                            {entry.name}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className="font-mono-num text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+                            {formatDurationShort(entry.totalSec, lang, bn)}
+                          </span>
+                          <span className="font-mono-num w-8 text-right text-[10px] text-slate-400 dark:text-slate-500">
+                            {formatDigits(sharePct, lang, bn)}%
+                          </span>
+                        </div>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800/85">
+                        <div
+                          className="h-full rounded-full transition-[width] duration-300 ease-out"
+                          style={{
+                            width: `${widthPct}%`,
+                            backgroundColor: entry.color,
+                          }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           </div>

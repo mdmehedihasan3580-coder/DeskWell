@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 export type NotifPermission = 'granted' | 'denied' | 'default' | 'unsupported';
 
@@ -64,9 +64,12 @@ export function useNotifications() {
     []
   );
 
-  return {
-    permission,
-    requestPermission,
-    sendNotification,
-  };
+  return useMemo(
+    () => ({
+      permission,
+      requestPermission,
+      sendNotification,
+    }),
+    [permission, requestPermission, sendNotification]
+  );
 }

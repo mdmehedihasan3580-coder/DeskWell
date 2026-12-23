@@ -213,6 +213,11 @@ const APP_ALIASES: Record<string, string> = {
   protonmail: 'protonmail',
   'proton mail': 'protonmail',
   thunderbird: 'thunderbird',
+  'phone link': 'phonelink',
+  phonelink: 'phonelink',
+  phoneexperiencehost: 'phonelink',
+  yourphone: 'phonelink',
+  'your phone': 'phonelink',
 
   // Productivity, Office & Notes
   winword: 'microsoftword',
@@ -278,6 +283,16 @@ const APP_ALIASES: Record<string, string> = {
   // Gaming & Hardware
   steam: 'steam',
   steamwebhelper: 'steam',
+  steamservice: 'steam',
+  gameoverlayui: 'steam',
+  dell: 'dell',
+  'dell host': 'dell',
+  dellhost: 'dell',
+  'dell techhub': 'dell',
+  'dell.techhub': 'dell',
+  'dell supportassist': 'dell',
+  dellsupportassist: 'dell',
+  mydell: 'dell',
   epicgameslauncher: 'epicgames',
   'epic games': 'epicgames',
   ea: 'ea',

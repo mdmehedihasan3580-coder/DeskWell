@@ -65,8 +65,54 @@ function encodePNG(width, height, rgba) {
   return Buffer.concat([sig, pngChunk('IHDR', ihdr), pngChunk('IDAT', idat), pngChunk('IEND', Buffer.alloc(0))]);
 }
 
-function buildIcoFromPngs(entries) {
-  // Multi-size Vista+ PNG-in-ICO format (supports 16..256px crisp alpha icons)
+function encodeBmpDibForIco(size, rgba) {
+  // Classic 32-bit BGRA uncompressed BMP/DIB with 1-bit AND mask (works with every NSIS/winres/Windows version)
+  const headerSize = 40;
+  const xorSize = size * size * 4;
+  const andStride = Math.ceil(size / 32) * 4;
+  const andSize = andStride * size;
+  const buf = Buffer.alloc(headerSize + xorSize + andSize);
+
+  // BITMAPINFOHEADER
+  buf.writeUInt32LE(headerSize, 0); // biSize
+  buf.writeInt32LE(size, 4); // biWidth
+  buf.writeInt32LE(size * 2, 8); // biHeight (doubled for XOR + AND masks)
+  buf.writeUInt16LE(1, 12); // biPlanes
+  buf.writeUInt16LE(32, 14); // biBitCount
+  buf.writeUInt32LE(0, 16); // biCompression (BI_RGB)
+  buf.writeUInt32LE(xorSize + andSize, 20); // biSizeImage
+
+  // Bottom-up BGRA pixels (XOR mask)
+  let xorOff = headerSize;
+  for (let y = size - 1; y >= 0; y--) {
+    for (let x = 0; x < size; x++) {
+      const src = (y * size + x) * 4;
+      buf[xorOff++] = rgba[src + 2]; // B
+      buf[xorOff++] = rgba[src + 1]; // G
+      buf[xorOff++] = rgba[src]; // R
+      buf[xorOff++] = rgba[src + 3]; // A
+    }
+  }
+
+  // Bottom-up 1-bit AND mask (1 = transparent where alpha == 0)
+  const andBase = headerSize + xorSize;
+  for (let y = size - 1; y >= 0; y--) {
+    const rowOff = andBase + (size - 1 - y) * andStride;
+    for (let x = 0; x < size; x++) {
+      const alpha = rgba[(y * size + x) * 4 + 3];
+      if (alpha === 0) {
+        const byteIdx = rowOff + (x >> 3);
+        buf[byteIdx] |= 0x80 >> (x & 7);
+      }
+    }
+  }
+
+  return buf;
+}
+
+function buildIco(entries) {
+  // Hybrid Windows ICO: uncompressed 32-bit DIB for <=64px (universal NSIS/Explorer compat)
+  // and crisp PNG-in-ICO for 128px/256px (Vista+ high-DPI, compact size).
   const header = Buffer.alloc(6);
   header.writeUInt16LE(0, 0); // reserved
   header.writeUInt16LE(1, 2); // type: icon
@@ -75,7 +121,7 @@ function buildIcoFromPngs(entries) {
   const dirBuffers = [];
   let offset = header.length + entries.length * 16;
 
-  for (const { size, pngBuf } of entries) {
+  for (const { size, data } of entries) {
     const entry = Buffer.alloc(16);
     entry[0] = size >= 256 ? 0 : size; // width (0 means 256)
     entry[1] = size >= 256 ? 0 : size; // height (0 means 256)
@@ -83,13 +129,13 @@ function buildIcoFromPngs(entries) {
     entry[3] = 0; // reserved
     entry.writeUInt16LE(1, 4); // color planes
     entry.writeUInt16LE(32, 6); // bits per pixel
-    entry.writeUInt32LE(pngBuf.length, 8); // size of PNG data
+    entry.writeUInt32LE(data.length, 8); // size of image data
     entry.writeUInt32LE(offset, 12); // offset
     dirBuffers.push(entry);
-    offset += pngBuf.length;
+    offset += data.length;
   }
 
-  return Buffer.concat([header, ...dirBuffers, ...entries.map((e) => e.pngBuf)]);
+  return Buffer.concat([header, ...dirBuffers, ...entries.map((e) => e.data)]);
 }
 
 function clamp(v, min = 0, max = 1) {
@@ -139,7 +185,7 @@ function blendOver(rgba, idx, r, g, b, a) {
  * @param {number} size
  * @param {boolean} roundMask When true, clips to a circle (Android round launcher icon)
  */
-function renderIcon(size, roundMask = false) {
+function renderIconRgba(size, roundMask = false) {
   const rgba = Buffer.alloc(size * size * 4);
   const aa = 1.6 / size; // normalized anti-aliasing width
 
@@ -217,7 +263,11 @@ function renderIcon(size, roundMask = false) {
     }
   }
 
-  return encodePNG(size, size, rgba);
+  return rgba;
+}
+
+function renderIcon(size, roundMask = false) {
+  return encodePNG(size, size, renderIconRgba(size, roundMask));
 }
 
 function writeFile(targetPath, buffer) {
@@ -226,21 +276,23 @@ function writeFile(targetPath, buffer) {
 }
 
 // Electron & general icons (multi-size ICO: 16, 32, 48, 64, 128, 256)
-const icon16 = renderIcon(16, false);
-const icon32 = renderIcon(32, false);
-const icon48 = renderIcon(48, false);
-const icon64 = renderIcon(64, false);
+const rgba16 = renderIconRgba(16, false);
+const rgba32 = renderIconRgba(32, false);
+const rgba48 = renderIconRgba(48, false);
+const rgba64 = renderIconRgba(64, false);
+const icon32 = encodePNG(32, 32, rgba32);
+const icon64 = encodePNG(64, 64, rgba64);
 const icon128 = renderIcon(128, false);
 const icon192 = renderIcon(192, false);
 const icon256 = renderIcon(256, false);
 const icon512 = renderIcon(512, false);
-const iconIco = buildIcoFromPngs([
-  { size: 16, pngBuf: icon16 },
-  { size: 32, pngBuf: icon32 },
-  { size: 48, pngBuf: icon48 },
-  { size: 64, pngBuf: icon64 },
-  { size: 128, pngBuf: icon128 },
-  { size: 256, pngBuf: icon256 },
+const iconIco = buildIco([
+  { size: 16, data: encodeBmpDibForIco(16, rgba16) },
+  { size: 32, data: encodeBmpDibForIco(32, rgba32) },
+  { size: 48, data: encodeBmpDibForIco(48, rgba48) },
+  { size: 64, data: encodeBmpDibForIco(64, rgba64) },
+  { size: 128, data: icon128 },
+  { size: 256, data: icon256 },
 ]);
 
 writeFile(path.join(BUILD_DIR, 'icon.png'), icon256);
