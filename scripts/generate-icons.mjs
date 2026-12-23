@@ -268,6 +268,14 @@ for (const { folder, size } of androidDensities) {
   writeFile(path.join(dir, 'ic_launcher_round.png'), renderIcon(size, true));
 }
 
+// Tauri v2 (Rust) desktop icons
+const TAURI_ICON_DIR = path.join(ROOT, 'src-tauri', 'icons');
+writeFile(path.join(TAURI_ICON_DIR, '32x32.png'), icon32);
+writeFile(path.join(TAURI_ICON_DIR, '128x128.png'), icon128);
+writeFile(path.join(TAURI_ICON_DIR, '128x128@2x.png'), icon256);
+writeFile(path.join(TAURI_ICON_DIR, 'icon.png'), icon512);
+writeFile(path.join(TAURI_ICON_DIR, 'icon.ico'), iconIco);
+
 console.log(
-  `DeskWell icons generated: icon.png (${icon256.length}B), icon.ico (${iconIco.length}B), icon-512.png (${icon512.length}B), public PWA icons, and Android mipmap densities.`
+  `DeskWell icons generated: icon.png (${icon256.length}B), icon.ico (${iconIco.length}B), icon-512.png (${icon512.length}B), public PWA icons, Android mipmap densities, and src-tauri icons.`
 );

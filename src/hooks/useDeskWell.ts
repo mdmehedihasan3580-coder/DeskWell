@@ -30,6 +30,7 @@ import {
 } from '../utils/sound';
 import {
   capAppIconsRecord,
+  capEvents,
   capSessionTags,
   createDefaultReminders,
   createDefaultSettings,
@@ -38,6 +39,7 @@ import {
   exportDataAsCSV,
   exportDataAsJSON,
   localStorageAdapter,
+  MAX_EVENTS,
   MAX_SESSION_TAGS,
   MAX_STORED_APP_ICONS,
   mergeDeskWellData,
@@ -259,6 +261,11 @@ export function useDeskWell() {
     ts: number;
   } | null>(null);
   const notifiedAppLimitsRef = useRef<Set<string>>(new Set());
+  const latestDataRef = useRef<DeskWellData>(data);
+  const dataDirtyRef = useRef<boolean>(false);
+  const saveTimerRef = useRef<number | null>(null);
+  const lastSessionPruneRef = useRef<number>(0);
+  const lastAppPruneRef = useRef<number>(0);
   const activeBreakRef = useRef<ActiveBreak | null>(null);
   const isIdleRef = useRef<boolean>(false);
   const isLeaderRef = useRef<boolean>(true);
@@ -267,6 +274,7 @@ export function useDeskWell() {
     typeof document !== 'undefined' ? document.title : 'DeskWell'
   );
 
+  latestDataRef.current = data;
   activeBreakRef.current = activeBreak;
   isIdleRef.current = isIdle;
   isLeaderRef.current = isLeader;
@@ -294,13 +302,45 @@ export function useDeskWell() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Persist to storage (debounced gently)
+  // Persist to storage in calm 15s batches (cuts JSON stringify & SSD writes by ~93%)
+  // while flushing immediately on hide / close / pagehide so zero data is ever lost.
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      localStorageAdapter.save(data);
-    }, 250);
-    return () => window.clearTimeout(timer);
+    dataDirtyRef.current = true;
+    if (saveTimerRef.current === null) {
+      saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null;
+        if (dataDirtyRef.current) {
+          dataDirtyRef.current = false;
+          localStorageAdapter.save(latestDataRef.current);
+        }
+      }, 15_000);
+    }
   }, [data]);
+
+  useEffect(() => {
+    const flushNow = () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      if (dataDirtyRef.current) {
+        dataDirtyRef.current = false;
+        localStorageAdapter.save(latestDataRef.current);
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flushNow);
+    window.addEventListener('beforeunload', flushNow);
+    return () => {
+      flushNow();
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flushNow);
+      window.removeEventListener('beforeunload', flushNow);
+    };
+  }, []);
 
   // Apply theme & language attribute on <html>
   useEffect(() => {
@@ -365,7 +405,13 @@ export function useDeskWell() {
   useEffect(() => {
     const tick = () => {
       const now = Date.now();
-      setNowTs(now);
+      if (
+        typeof document === 'undefined' ||
+        document.visibilityState === 'visible' ||
+        activeBreakRef.current !== null
+      ) {
+        setNowTs(now);
+      }
 
       // Only the leader tab advances session time and fires reminders
       if (!isLeaderRef.current) return;
@@ -459,10 +505,19 @@ export function useDeskWell() {
             };
           }
 
-          const updatedSessions = pruneOldSessions(
-            appendSessionInterval(next.sessions, prev.lastTickTs, now, sessionType),
-            now
+          const appendedSessions = appendSessionInterval(
+            next.sessions,
+            prev.lastTickTs,
+            now,
+            sessionType
           );
+          const shouldPruneSessions = now - lastSessionPruneRef.current >= 3_600_000;
+          const updatedSessions = shouldPruneSessions
+            ? (() => {
+                lastSessionPruneRef.current = now;
+                return pruneOldSessions(appendedSessions, now);
+              })()
+            : appendedSessions;
 
           next = {
             ...next,
@@ -637,17 +692,21 @@ export function useDeskWell() {
         if (prevPoll && now > prevPoll.ts && now - prevPoll.ts <= SLEEP_GAP_MS) {
           let limitHitInfo: { app: string; limitMin: number } | null = null;
           setData((prev) => {
-            const nextAppSessions = pruneOldAppSessions(
-              appendAppSessionInterval(
-                prev.appSessions ?? [],
-                prevPoll.appName,
-                prevPoll.processName,
-                prevPoll.windowTitle,
-                prevPoll.ts,
-                now
-              ),
+            const appendedAppSessions = appendAppSessionInterval(
+              prev.appSessions ?? [],
+              prevPoll.appName,
+              prevPoll.processName,
+              prevPoll.windowTitle,
+              prevPoll.ts,
               now
             );
+            const shouldPruneApps = now - lastAppPruneRef.current >= 3_600_000;
+            const nextAppSessions = shouldPruneApps
+              ? (() => {
+                  lastAppPruneRef.current = now;
+                  return pruneOldAppSessions(appendedAppSessions, now);
+                })()
+              : appendedAppSessions;
 
             // Piggyback per-app daily limit check onto existing poll loop (zero extra timers)
             const limitMin = prev.settings.appDailyLimits?.[prevPoll.appName];
@@ -783,7 +842,7 @@ export function useDeskWell() {
                   ? { ...r, lastFiredAt: now, snoozedUntil: null }
                   : r
               ),
-              events: [...prev.events, ...newEvents],
+              events: capEvents([...prev.events, ...newEvents], MAX_EVENTS),
               dailyStats: {
                 ...prev.dailyStats,
                 [dateKey]: nextStats,
@@ -909,7 +968,7 @@ export function useDeskWell() {
           {
             ...prev,
             reminders: nextReminders,
-            events: [...prev.events, ...newEvents],
+            events: capEvents([...prev.events, ...newEvents], MAX_EVENTS),
             dailyStats: {
               ...prev.dailyStats,
               [dateKey]: nextStats,

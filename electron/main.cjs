@@ -4,6 +4,11 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 
+// Lightweight Chromium flags to reduce idle background RAM footprint
+app.commandLine.appendSwitch('disable-spell-checking');
+app.commandLine.appendSwitch('disable-breakpad');
+app.commandLine.appendSwitch('renderer-process-limit', '2');
+
 // Capture OS default userData path BEFORE any custom redirection
 const DEFAULT_USER_DATA_DIR = app.getPath('userData');
 const STORAGE_POINTER_FILE = path.join(DEFAULT_USER_DATA_DIR, 'storage-location.json');
@@ -404,6 +409,12 @@ function createWindow() {
     if (!isQuitting) {
       event.preventDefault();
       mainWindow.hide();
+      if (iconCacheSaveTimer) flushIconCacheToDisk();
+      if (popupWindow && !popupWindow.isDestroyed() && !popupWindow.isVisible()) {
+        clearPopupIdleDestroyTimer();
+        popupWindow.destroy();
+        popupWindow = null;
+      }
     }
   });
 
@@ -767,6 +778,66 @@ function getActiveAppLinux() {
   });
 }
 
+function resolveUwpManifestIconDataUrl(exePath) {
+  if (process.platform !== 'win32' || !exePath) return '';
+  if (!/\\WindowsApps\\/i.test(exePath)) return '';
+  try {
+    let dir = path.dirname(exePath);
+    let manifestPath = '';
+    for (let i = 0; i < 4; i++) {
+      const candidate = path.join(dir, 'AppxManifest.xml');
+      if (fs.existsSync(candidate)) {
+        manifestPath = candidate;
+        break;
+      }
+      const parent = path.dirname(dir);
+      if (!parent || parent === dir) break;
+      dir = parent;
+    }
+    if (!manifestPath) return '';
+    const pkgRoot = path.dirname(manifestPath);
+    const xml = fs.readFileSync(manifestPath, 'utf8');
+    const relCandidates = [];
+    const logoMatches = xml.matchAll(/(?:Square44x44Logo|Square150x150Logo|StoreLogo|Logo)\s*=\s*"([^"]+)"/gi);
+    for (const m of logoMatches) {
+      if (m[1]) relCandidates.push(m[1].replace(/[/\\]+/g, path.sep));
+    }
+    for (const rel of relCandidates) {
+      const fullPath = path.join(pkgRoot, rel);
+      let pickedFile = '';
+      if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+        pickedFile = fullPath;
+      } else {
+        const assetDir = path.dirname(fullPath);
+        const baseName = path.basename(fullPath, path.extname(fullPath)).toLowerCase();
+        if (fs.existsSync(assetDir)) {
+          const files = fs.readdirSync(assetDir).filter((f) => {
+            const lf = f.toLowerCase();
+            return lf.endsWith('.png') && lf.startsWith(baseName);
+          });
+          // Prefer compact targetsize-48 / scale-200 / scale-100 PNGs for low memory
+          const preferred =
+            files.find((f) => /targetsize-48/i.test(f)) ||
+            files.find((f) => /targetsize-64/i.test(f)) ||
+            files.find((f) => /scale-200/i.test(f)) ||
+            files.find((f) => /scale-100/i.test(f)) ||
+            files[0];
+          if (preferred) pickedFile = path.join(assetDir, preferred);
+        }
+      }
+      if (pickedFile) {
+        const img = nativeImage.createFromPath(pickedFile);
+        if (img && !img.isEmpty()) {
+          return img.resize({ width: 40, height: 40 }).toDataURL();
+        }
+      }
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
 async function resolveExeIconDataUrl(exePath) {
   if (!exePath) return undefined;
   loadIconCacheFromDisk();
@@ -787,7 +858,12 @@ async function resolveExeIconDataUrl(exePath) {
     dataUrl = '';
   }
 
-  // Secondary fallback on Windows: System.Drawing ExtractAssociatedIcon for portable/edge-case EXEs
+  // Secondary fallback on Windows: AppxManifest.xml PNG assets for Microsoft Store / UWP apps (e.g. WhatsApp)
+  if (!dataUrl && process.platform === 'win32') {
+    dataUrl = resolveUwpManifestIconDataUrl(exePath);
+  }
+
+  // Tertiary fallback on Windows: System.Drawing ExtractAssociatedIcon for portable/edge-case EXEs
   if (!dataUrl && process.platform === 'win32') {
     try {
       const res = await sendWinTrackerCommand(`ICON:${exePath}`, 2000);
@@ -1255,6 +1331,9 @@ if (!gotSingleInstanceLock) {
     };
     powerMonitor.on('resume', notifyResume);
     powerMonitor.on('unlock-screen', notifyResume);
+    // Free background PowerShell tracker RAM (~35-55 MB) while PC is locked or sleeping
+    powerMonitor.on('lock-screen', stopWindowsTracker);
+    powerMonitor.on('suspend', stopWindowsTracker);
   });
 
   app.on('before-quit', () => {

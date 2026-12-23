@@ -1,50 +1,56 @@
 # DeskWell (ডেস্কওয়েল)
 
-A calm, modern health and screen-time companion built with React, TypeScript, Tailwind CSS, and Recharts. No backend or login is required—all state is saved locally on your device. Works in browsers, as a **Windows Desktop App (`.exe`)**, and as an **Android App (`.apk`)**.
+A calm, 100% offline health and screen-time companion built with React, TypeScript, Tailwind CSS, and Recharts. All data stays privately on your device — zero login, zero cloud, zero tracking.
 
-## Key Features
-- **Live Screen-Time Tracking**: Timestamp-based `HH:MM:SS` counter split into Active, Idle, and Break time that survives background tabs, sleep/wake gaps, clock changes, and midnight rollovers.
-- **Smart Reminders**: Stand up, Drink water, Eye rest (20-20-20), Stretch, plus unlimited custom reminders with working hours, idle auto-reset, quick Focus/DND toggle, Web Audio chimes, and a calm Done confirmation.
-- **24-Hour Daily Timeline**: Color-coded horizontal strip with live NOW marker, hover readout, session table, date picker, and daily limit alerts.
-- **History & Insights**: Weekly/monthly gradient charts, water & stand-up streaks, badges, mood check-in, CSV/JSON export, and JSON backup import.
-- **Mobile & Desktop Friendly**: Sidebar navigation on desktop, thumb-friendly bottom tab bar on mobile, and responsive frosted modals.
-- **Full Bilingual UI**: English and Bengali (`বাংলা`) with optional Bengali numerals and Light / Dark / System themes.
-- **Windows Auto-Start & OS-Wide Idle**: Electron wrapper runs in the system tray, auto-starts silently on PC boot, and uses `powerMonitor.getSystemIdleTime()` for system-wide idle detection.
+Builds from **one shared web codebase (`src/` → `dist/`)** into **3 cleanly separated platforms**:
+- **Windows Electron (`.exe`)** — Classic Setup & Portable
+- **Windows Rust / Tauri v2 (`.exe`)** — Ultra-light Setup & Portable (side-by-side ID: `com.deskwell.rust`)
+- **Android Capacitor (`.apk`)** — Phone & tablet APK
 
 ---
 
-## Automated GitHub Releases (Windows `.exe` + Android `.apk` Together)
+## Clean Modular Project Structure
 
-This repository includes a ready-to-use GitHub Actions workflow (`.github/workflows/release.yml`) that builds **both** the Windows `.exe` (Installer + Portable) and the Android `.apk`, then publishes **everything inside a single GitHub Release** whenever you push a version tag.
+Each platform is cleanly isolated so you can copy, move, or split any platform into its own repository anytime:
 
-### How to Publish a New Release
-```bash
-git add .
-git commit -m "chore: release v1.0.0"
-git tag v1.0.0
-git push origin main
-git push origin v1.0.0
+```text
+DeskWell/
+├── src/                      # Shared React + TypeScript UI (web, Electron, Rust, Android)
+│   ├── app-icons/            # 587 bundled offline SVG app icons + alias matcher (README inside)
+│   ├── components/           # UI pages & components
+│   ├── hooks/                # State, idle detection, reminders, timers
+│   └── utils/                # Helpers (includes tauriBridge.ts for Rust mode)
+├── electron/                 # Classic Windows Electron wrapper (README inside)
+├── electron-builder.yml      # Electron packaging config (kept at root for CLI compatibility)
+├── src-tauri/                # Ultra-light Windows Rust / Tauri v2 wrapper (README inside)
+├── capacitor.config.json     # Android Capacitor config (kept at root; CI creates android/ dynamically)
+├── scripts/
+│   └── generate-icons.mjs    # Generates icons for Electron, Rust, and Android
+└── .github/workflows/
+    └── release.yml           # Builds all 5 binaries + SHA-256 checksums in ONE release
 ```
 
-Within a few minutes, GitHub Actions will:
-1. Build **`DeskWell-Setup-1.0.0.exe`** and **`DeskWell-Portable-1.0.0.exe`** on `windows-latest`.
-2. Build **`DeskWell-1.0.0.apk`** on `ubuntu-latest` using Capacitor + Java 21.
-3. Combine SHA-256 checksums into **`checksums-sha256.txt`**.
-4. Publish **one unified GitHub Release** (`v1.0.0`) containing all files and bilingual (English + বাংলা) installation notes.
+> **Note for Android:** Do **not** commit a manual `android/` folder unless you switch away from automated `npx cap add android` in `.github/workflows/release.yml`. To move Android to its own repo, copy `capacitor.config.json`, `scripts/generate-icons.mjs`, and `dist/`.
 
-You can also run a test build manually from **GitHub → Actions → Build & Release → Run workflow**.
+---
 
-### Optional Signing Secrets
-By default, tag releases work immediately with zero setup (unsigned Windows `.exe` + debug-signed installable Android `.apk`). When you're ready to sign releases, add these under **GitHub → Settings → Secrets and variables → Actions**:
+## Automated GitHub Releases (5 Files Together)
 
-| Platform | Secret Name | Purpose |
-| :--- | :--- | :--- |
-| Windows | `CSC_LINK` | Base64-encoded `.pfx` code-signing certificate |
-| Windows | `CSC_KEY_PASSWORD` | Password for the `.pfx` certificate |
-| Android | `ANDROID_KEYSTORE_BASE64` | Base64-encoded Android `.jks` / `.keystore` file |
-| Android | `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
-| Android | `ANDROID_KEY_ALIAS` | Key alias inside the keystore |
-| Android | `ANDROID_KEY_PASSWORD` | Key password |
+Push a version tag to build **Electron EXEs + Rust EXEs + Android APK** together inside one GitHub Release:
+
+```bash
+git add .
+git commit -m "chore: release v1.0.2"
+git tag v1.0.2
+git push origin main
+git push origin v1.0.2
+```
+
+Artifacts published per release:
+1. `DeskWell-Setup-<ver>.exe` & `DeskWell-Portable-<ver>.exe` (Electron)
+2. `DeskWell-Rust-Setup-<ver>.exe` & `DeskWell-Rust-Portable-<ver>.exe` (Tauri v2 / Rust)
+3. `DeskWell-<ver>.apk` (Android Capacitor)
+4. `checksums-sha256.txt` (combined SHA-256 hashes)
 
 See [`RELEASE_GUIDE.md`](./RELEASE_GUIDE.md) for the full step-by-step guide in **English & বাংলা**.
 
@@ -59,7 +65,7 @@ npm run build    # Build production web bundle to dist/
 npm run lint     # Type-check with TypeScript
 ```
 
-To regenerate the app icons (`build/icon.png`, `build/icon.ico`, `build/icon-512.png`, and Android `mipmap-*` PNGs):
+To regenerate icons for Electron, Rust (`src-tauri/icons/`), and Android:
 ```bash
 node scripts/generate-icons.mjs
 ```

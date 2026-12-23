@@ -14,7 +14,16 @@ import { getLocalDateKey } from './time';
 export const SCHEMA_VERSION = 2;
 export const MAX_SESSION_TAGS = 500;
 export const MAX_STORED_APP_ICONS = 100;
+export const MAX_EVENTS = 1500;
 const STORAGE_KEY = 'deskwell_app_data';
+
+export function capEvents(
+  events: ReminderEvent[],
+  maxCount: number = MAX_EVENTS
+): ReminderEvent[] {
+  if (events.length <= maxCount) return events;
+  return events.slice(-maxCount);
+}
 
 export function capAppIconsRecord(
   icons: Record<string, string>,
@@ -299,7 +308,9 @@ export function migrateData(raw: unknown): DeskWellData {
     });
   }
 
-  const events: ReminderEvent[] = Array.isArray(parsed.events) ? parsed.events : [];
+  const events: ReminderEvent[] = Array.isArray(parsed.events)
+    ? capEvents(parsed.events, MAX_EVENTS)
+    : [];
   const sessions: Session[] = Array.isArray(parsed.sessions) ? parsed.sessions : [];
   const appSessions: AppUsageSession[] = Array.isArray(parsed.appSessions)
     ? parsed.appSessions.filter(
@@ -487,7 +498,10 @@ export function mergeDeskWellData(existing: DeskWellData, imported: DeskWellData
   for (const e of imported.events) {
     if (!eventMap.has(e.id)) eventMap.set(e.id, e);
   }
-  const events = Array.from(eventMap.values()).sort((a, b) => a.timestamp - b.timestamp);
+  const events = capEvents(
+    Array.from(eventMap.values()).sort((a, b) => a.timestamp - b.timestamp),
+    MAX_EVENTS
+  );
 
   // Keep existing reminders, plus append any new custom reminders not already present
   const existingIds = new Set(existing.reminders.map((r) => r.id));

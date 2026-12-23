@@ -80,6 +80,9 @@ const FRIENDLY_NAMES: Record<string, string> = {
   cmd: 'Command Prompt',
   taskmgr: 'Task Manager',
   deskwell: 'DeskWell',
+  'deskwell-rust': 'DeskWell (Rust)',
+  'deskwell (rust)': 'DeskWell (Rust)',
+  deskwellrust: 'DeskWell (Rust)',
   electron: 'DeskWell',
   finder: 'Finder',
   safari: 'Safari',
@@ -141,6 +144,7 @@ const APP_COLOR_MAP: Record<string, string> = {
   PowerShell: '#012456',
   Steam: '#171A21',
   DeskWell: '#0D9488',
+  'DeskWell (Rust)': '#0D9488',
 };
 
 const FALLBACK_COLORS = [

@@ -1,4 +1,4 @@
-name: Build & Release (Windows EXE + Android APK)
+name: Build & Release (Electron EXE + Rust EXE + Android APK)
 
 on:
   push:
@@ -135,6 +135,125 @@ jobs:
           path: |
             release-win/*.exe
             release-win/windows-checksums.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  # ──────────────────────────────────────────────────────────────
+  # 1B. Windows Rust EXE Build (Tauri v2 — Ultra-light Setup + Portable)
+  # ──────────────────────────────────────────────────────────────
+  build-windows-rust:
+    name: Build Windows Rust (.exe)
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version & tag
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $raw = "${{ inputs.version }}".Trim()
+            if ([string]::IsNullOrWhiteSpace($raw)) { $raw = "0.0.0-manual" }
+            $tag = if ($raw.StartsWith("v")) { $raw } else { "v$raw" }
+          } else {
+            $tag = "${{ github.ref_name }}".Trim()
+          }
+          $ver = $tag.TrimStart("v")
+          # Tauri/Cargo requires valid semver X.Y.Z
+          $baseVer = ($ver -split '-')[0]
+          if ($baseVer -notmatch '^\d+\.\d+\.\d+$') { $baseVer = "1.0.2" }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "semver=$baseVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Building DeskWell (Rust) $ver (semver $baseVer, tag $tag)"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install web dependencies
+        shell: pwsh
+        run: |
+          if (Test-Path "package-lock.json") {
+            npm ci --legacy-peer-deps
+          } else {
+            npm install --no-audit --no-fund --legacy-peer-deps
+          }
+
+      - name: Generate DeskWell icons
+        run: node scripts/generate-icons.mjs
+
+      - name: Build web app (dist/)
+        run: npm run build
+
+      - name: Remove dev-only preview assets before Rust bundling
+        shell: pwsh
+        run: |
+          if (Test-Path "dist\assets\aistudio") {
+            Remove-Item -Recurse -Force "dist\assets\aistudio"
+          }
+
+      - name: Sync Tauri & Cargo version
+        shell: pwsh
+        run: |
+          $semver = "${{ steps.meta.outputs.semver }}"
+          $confPath = "src-tauri\tauri.conf.json"
+          $conf = Get-Content $confPath -Raw | ConvertFrom-Json
+          $conf.version = $semver
+          $conf | ConvertTo-Json -Depth 10 | Set-Content $confPath -Encoding utf8
+          $cargoPath = "src-tauri\Cargo.toml"
+          $cargo = Get-Content $cargoPath -Raw
+          $cargo = [regex]::Replace($cargo, '(?m)^version\s*=\s*"[^"]+"', "version = `"$semver`"", 1)
+          Set-Content $cargoPath $cargo -Encoding utf8
+
+      - name: Build Tauri v2 (Rust) Windows Installer & Portable EXE
+        shell: pwsh
+        run: |
+          npm install --no-save --no-audit --no-fund --legacy-peer-deps @tauri-apps/cli@2
+          npx --no-install tauri build --bundles nsis
+          New-Item -ItemType Directory -Force -Path "release-rust" | Out-Null
+          $ver = "${{ steps.meta.outputs.version }}"
+          $portableSrc = "src-tauri\target\release\deskwell-rust.exe"
+          if (-not (Test-Path $portableSrc)) { throw "Missing $portableSrc" }
+          Copy-Item $portableSrc "release-rust\DeskWell-Rust-Portable-$ver.exe" -Force
+          $setup = Get-ChildItem -Path "src-tauri\target\release\bundle\nsis" -Filter "*.exe" | Select-Object -First 1
+          if (-not $setup) { throw "Missing NSIS installer in src-tauri\target\release\bundle\nsis" }
+          Copy-Item $setup.FullName "release-rust\DeskWell-Rust-Setup-$ver.exe" -Force
+          Get-ChildItem "release-rust" | Format-Table Name, Length
+
+      - name: Generate Rust Windows SHA-256 checksums
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path "release-rust" -Filter "*.exe" | Sort-Object Name
+          $lines = @()
+          foreach ($f in $files) {
+            $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower()
+            $lines += "$hash  $($f.Name)"
+            Write-Host "$hash  $($f.Name)"
+          }
+          $lines | Out-File -FilePath "release-rust\windows-rust-checksums.txt" -Encoding utf8
+
+      - name: Upload Rust Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-rust-release
+          path: |
+            release-rust/*.exe
+            release-rust/windows-rust-checksums.txt
           if-no-files-found: error
           retention-days: 14
 
@@ -295,11 +414,11 @@ jobs:
   create-release:
     name: Publish Unified GitHub Release
     runs-on: ubuntu-latest
-    needs: [build-windows, build-android]
+    needs: [build-windows, build-windows-rust, build-android]
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
 
     steps:
-      - name: Download Windows & Android artifacts
+      - name: Download Windows, Rust & Android artifacts
         uses: actions/download-artifact@v4
         with:
           path: release-assets
@@ -307,7 +426,7 @@ jobs:
 
       - name: Combine SHA-256 checksums
         run: |
-          cat release-assets/windows-checksums.txt release-assets/android-checksums.txt | tr -d '\r' > release-assets/checksums-sha256.txt
+          cat release-assets/windows-checksums.txt release-assets/windows-rust-checksums.txt release-assets/android-checksums.txt | tr -d '\r' > release-assets/checksums-sha256.txt
           echo "=== Release Files ==="
           ls -lh release-assets/
           echo "=== Combined Checksums ==="
@@ -346,8 +465,10 @@ jobs:
 
           | Platform | File | Notes |
           | :--- | :--- | :--- |
-          | **Windows Installer** | \`DeskWell-Setup-${VER}.exe\` | Recommended. Installs DeskWell with Start Menu shortcut & optional **auto-start on PC boot** |
-          | **Windows Portable** | \`DeskWell-Portable-${VER}.exe\` | Run directly without installing |
+          | **Windows Installer** | \`DeskWell-Setup-${VER}.exe\` | Classic Electron build with Start Menu shortcut & auto-start |
+          | **Windows Portable** | \`DeskWell-Portable-${VER}.exe\` | Classic Electron portable EXE (no install needed) |
+          | **Windows Rust Installer** | \`DeskWell-Rust-Setup-${VER}.exe\` | Ultra-light Tauri v2 (Rust) build — tiny size & low RAM |
+          | **Windows Rust Portable** | \`DeskWell-Rust-Portable-${VER}.exe\` | Ultra-light Rust portable EXE (no install needed) |
           | **Android** | \`DeskWell-${VER}.apk\` | Install directly on Android phones/tablets |
           | **Checksums** | \`checksums-sha256.txt\` | SHA-256 verification hashes for all binaries |
 
@@ -355,9 +476,10 @@ jobs:
 
           ## Windows Installation & Notes
           - **Status**: ${WIN_SIGN_EN}
+          - Both **Electron** (\`DeskWell-Setup/Portable\`) and **Rust / Tauri v2** (\`DeskWell-Rust-Setup/Portable\`) can be installed side-by-side (separate app IDs).
           - Runs quietly in the **system tray** when closed so screen-time tracking continues uninterrupted.
-          - First launch automatically enables **Start automatically with PC** (toggle anytime by right-clicking the tray icon).
-          - Uses **OS-wide idle detection** via Electron \`powerMonitor\`, so activity in any app counts accurately.
+          - First launch in Electron automatically enables **Start automatically with PC** (toggle anytime by right-clicking the tray icon in either version).
+          - Uses **OS-wide idle & active-app detection** (Electron \`powerMonitor\` / Rust native Win32 APIs), with **587 bundled offline SVG app icons**.
 
           ## Android Installation & Notes
           - **Status**: ${AND_SIGN_EN}
@@ -369,8 +491,8 @@ jobs:
           ## বাংলা নির্দেশিকা (Installation Guide)
           - **উইন্ডোজ (Windows)**:
             - **${WIN_SIGN_BN}**
-            - সাধারণ ব্যবহারের জন্য \`DeskWell-Setup-${VER}.exe\` ডাউনলোড করে ইনস্টল করুন।
-            - ইনস্টল না করে সরাসরি চালাতে চাইলে \`DeskWell-Portable-${VER}.exe\` ব্যবহার করুন।
+            - ক্লাসিক ভার্সনের জন্য \`DeskWell-Setup-${VER}.exe\` (ইনস্টলার) অথবা \`DeskWell-Portable-${VER}.exe\` (পোর্টেবল) ব্যবহার করুন।
+            - হালকা ও কম RAM ভার্সনের জন্য \`DeskWell-Rust-Setup-${VER}.exe\` অথবা \`DeskWell-Rust-Portable-${VER}.exe\` ব্যবহার করুন। দুটি ভার্সনই একসাথে পিসিতে ইনস্টল করে চালানো যাবে।
             - উইন্ডো বন্ধ (×) করলেও অ্যাপটি নিচে **System Tray**-তে চালু থেকে স্ক্রিন-টাইম কাউন্ট করতে থাকবে। Tray আইকনে রাইট-ক্লিক করে **Start automatically with PC** অন/অফ করতে পারবেন।
           - **অ্যান্ড্রয়েড (Android)**:
             - **${AND_SIGN_BN}**
@@ -393,7 +515,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.build-windows.outputs.tag }}
-          name: DeskWell ${{ needs.build-windows.outputs.tag }} (Windows EXE + Android APK)
+          name: DeskWell ${{ needs.build-windows.outputs.tag }} (Electron + Rust + Android)
           body_path: RELEASE_NOTES.md
           draft: false
           prerelease: ${{ steps.pre.outputs.is_prerelease == 'true' }}

@@ -1,4 +1,5 @@
 import { AppWindow } from 'lucide-react';
+import { getBundledAppIconUrl, getDeskWellLogoUrl, isDeskWellApp } from '../app-icons/useAppIcons';
 import { getAppColor } from '../utils/appNames';
 
 interface AppIconProps {
@@ -17,7 +18,24 @@ const SIZE_MAP = {
 export function AppIcon({ appName, iconDataUrl, size = 'md', className = '' }: AppIconProps) {
   const { box, glyph } = SIZE_MAP[size];
 
-  // Real OS-extracted icon from Electron Desktop (Windows/macOS/Linux)
+  // 1. Always render DeskWell's exact brand logo for DeskWell itself
+  if (isDeskWellApp(appName)) {
+    const logoUrl = getDeskWellLogoUrl();
+    if (logoUrl) {
+      return (
+        <span className={`inline-flex shrink-0 items-center justify-center overflow-hidden shadow-xs ${box} ${className}`}>
+          <img
+            src={logoUrl}
+            alt=""
+            className="h-full w-full object-contain"
+            draggable={false}
+          />
+        </span>
+      );
+    }
+  }
+
+  // 2. Real OS-extracted icon from Electron Desktop (Windows/macOS/Linux)
   if (iconDataUrl) {
     return (
       <span
@@ -33,7 +51,22 @@ export function AppIcon({ appName, iconDataUrl, size = 'md', className = '' }: A
     );
   }
 
-  // Lightweight fallback glyph when running in browser preview or before desktop captures the icon
+  // 3. Offline bundled SVG icon pack (src/app-icons/svg/*.svg) — covers WhatsApp, Store apps, web preview
+  const bundledUrl = getBundledAppIconUrl(appName);
+  if (bundledUrl) {
+    return (
+      <span className={`inline-flex shrink-0 items-center justify-center overflow-hidden shadow-xs ${box} ${className}`}>
+        <img
+          src={bundledUrl}
+          alt=""
+          className="h-full w-full object-contain"
+          draggable={false}
+        />
+      </span>
+    );
+  }
+
+  // 4. Lightweight fallback glyph for totally unknown custom apps
   return (
     <span
       style={{ backgroundColor: getAppColor(appName) }}
