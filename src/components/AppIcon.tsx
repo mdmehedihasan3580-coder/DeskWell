@@ -5,6 +5,7 @@ import { getAppColor } from '../utils/appNames';
 interface AppIconProps {
   appName: string;
   iconDataUrl?: string;
+  customIconDataUrl?: string;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }
@@ -18,8 +19,28 @@ const SIZE_MAP = {
 const GAME_FALLBACK_RE =
   /(win64-shipping|win64|shipping|deltaforce|fortnite|minecraft|valorant|cs2|csgo|pubg|gta|eldenring|cyberpunk|witcher|overwatch|apex|dota|genshin|warzone|callofduty|fifa|fc24|fc25|game(?:client|launch)?)/i;
 
-export function AppIcon({ appName, iconDataUrl, size = 'md', className = '' }: AppIconProps) {
+export function AppIcon({
+  appName,
+  iconDataUrl,
+  customIconDataUrl,
+  size = 'md',
+  className = '',
+}: AppIconProps) {
   const { box, glyph } = SIZE_MAP[size];
+
+  // 0. User-uploaded custom icon override always wins
+  if (customIconDataUrl) {
+    return (
+      <span className={`inline-flex shrink-0 items-center justify-center overflow-hidden ${box} ${className}`}>
+        <img
+          src={customIconDataUrl}
+          alt=""
+          className="h-full w-full rounded-[inherit] object-contain"
+          draggable={false}
+        />
+      </span>
+    );
+  }
 
   // 1. Always render DeskWell's exact brand logo for DeskWell itself
   if (isDeskWellApp(appName)) {
@@ -43,11 +64,11 @@ export function AppIcon({ appName, iconDataUrl, size = 'md', className = '' }: A
   const bundledUrl = getBundledAppIconUrl(appName);
   if (bundledUrl) {
     return (
-      <span className={`inline-flex shrink-0 items-center justify-center overflow-hidden shadow-xs ${box} ${className}`}>
+      <span className={`inline-flex shrink-0 items-center justify-center ${box} ${className}`}>
         <img
           src={bundledUrl}
           alt=""
-          className="h-full w-full object-contain"
+          className="h-full w-full rounded-[inherit] object-contain"
           draggable={false}
         />
       </span>

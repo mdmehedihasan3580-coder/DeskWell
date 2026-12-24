@@ -4,6 +4,7 @@ import type { NotifPermission } from '../hooks/useNotifications';
 import type { AppSettings, Language, Reminder } from '../types';
 import { interpolate, TRANSLATIONS } from '../utils/i18n';
 import { formatDigits } from '../utils/time';
+import { DeskWellLogo } from './DeskWellLogo';
 import { StorageLocationControl } from './StorageLocationControl';
 
 interface OnboardingWizardProps {
@@ -107,8 +108,8 @@ export function OnboardingWizard({
                 key={n}
                 className={`h-1.5 w-7 rounded-full transition-colors ${
                   n <= step
-                    ? 'bg-teal-600 dark:bg-teal-400'
-                    : 'bg-slate-200 dark:bg-slate-800'
+                    ? 'bg-[#008477] dark:bg-[#60E5C6]'
+                    : 'bg-slate-200 dark:bg-[#25413E]'
                 }`}
               />
             ))}
@@ -119,32 +120,12 @@ export function OnboardingWizard({
         {step === 1 && (
           <div className="mt-6">
             <div className="flex items-center gap-3.5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-md shadow-teal-600/20">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path
-                    d="M12 3C7.5 3 4 6.5 4 11c0 4.5 3.5 8 8 8s8-3.5 8-8"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M12 7v4l3 2"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M19.5 4.5c0 1.8-1.4 3.2-3 3.2 0-1.8 1.2-3.2 3-3.2Z"
-                    fill="currentColor"
-                  />
-                </svg>
-              </div>
+              <DeskWellLogo className="h-12 w-12 rounded-2xl" />
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#008477] dark:text-[#D5FA42]">
                   {t.welcomeBadge}
                 </p>
-                <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+                <h2 className="text-2xl font-semibold tracking-tight text-[#0B1919] dark:text-[#F5FAF9]">
                   {t.welcomeTitle}
                 </h2>
               </div>
@@ -348,7 +329,7 @@ export function OnboardingWizard({
                   onClick={() => {
                     void onRequestPermission();
                   }}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#008477] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#006F64] dark:bg-[#60E5C6] dark:text-[#0B1919] dark:hover:bg-[#7CEBD1]"
                 >
                   <Bell className="h-4 w-4" />
                   <span>{t.allowNotif}</span>

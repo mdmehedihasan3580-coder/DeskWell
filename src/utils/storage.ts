@@ -11,7 +11,7 @@ import type {
 } from '../types';
 import { getLocalDateKey } from './time';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const MAX_SESSION_TAGS = 500;
 export const MAX_STORED_APP_ICONS = 100;
 export const MAX_EVENTS = 1500;
@@ -48,7 +48,7 @@ export function createDefaultSettings(): AppSettings {
   return {
     language: 'en',
     useBengaliNumerals: true,
-    theme: 'system',
+    theme: 'dark',
     sound: 'chime',
     soundVolume: 0.55,
     soundMuted: false,
@@ -236,6 +236,11 @@ export function migrateData(raw: unknown): DeskWellData {
           : 15,
     },
   };
+
+  // Default existing installs using legacy 'system' (or missing) theme to dark mode once
+  if (version < 3 && (!rawSettings.theme || rawSettings.theme === 'system')) {
+    settings.theme = 'dark';
+  }
 
   // Sparse appCategories: only keep valid string overrides
   const validCategories = new Set<AppCategory>([
@@ -582,3 +587,54 @@ export function triggerDownload(filename: string, content: string, mimeType: str
   document.body.removeChild(link);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+const LAST_BACKUP_TS_KEY = 'deskwell_last_backup_ts';
+const BACKUP_SNOOZE_UNTIL_KEY = 'deskwell_backup_snooze_until';
+const BACKUP_REMINDER_INTERVAL_MS = 14 * 24 * 60 * 60 * 1000;
+const BACKUP_MIN_DAYS_DATA = 3;
+
+export function markBackupTimestamp(ts: number = Date.now()): void {
+  try {
+    window.localStorage.setItem(LAST_BACKUP_TS_KEY, String(ts));
+    window.localStorage.removeItem(BACKUP_SNOOZE_UNTIL_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getLastBackupTimestamp(): number | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_BACKUP_TS_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function snoozeBackupReminder(days: number = 7): void {
+  try {
+    const until = Date.now() + days * 24 * 60 * 60 * 1000;
+    window.localStorage.setItem(BACKUP_SNOOZE_UNTIL_KEY, String(until));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function shouldShowBackupReminder(dailyStatsCount: number, nowTs: number = Date.now()): boolean {
+  if (dailyStatsCount < BACKUP_MIN_DAYS_DATA) return false;
+  try {
+    const snoozeRaw = window.localStorage.getItem(BACKUP_SNOOZE_UNTIL_KEY);
+    if (snoozeRaw) {
+      const snoozeUntil = Number(snoozeRaw);
+      if (Number.isFinite(snoozeUntil) && nowTs < snoozeUntil) return false;
+    }
+  } catch {
+    return false;
+  }
+  const lastBackup = getLastBackupTimestamp();
+  if (lastBackup === null) return true;
+  return nowTs - lastBackup >= BACKUP_REMINDER_INTERVAL_MS;
+}
+

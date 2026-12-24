@@ -15,9 +15,9 @@ export function CountdownRing({
   progress,
   size = 84,
   strokeWidth = 6,
-  colorClass = 'stroke-teal-600 dark:stroke-teal-400',
+  colorClass = 'stroke-[#9DC211] dark:stroke-[#D5FA42]',
   gradientColors,
-  trackClass = 'stroke-slate-200/80 dark:stroke-slate-800',
+  trackClass = 'stroke-slate-200/80 dark:stroke-[#25413E]',
   pulse = false,
   children,
 }: CountdownRingProps) {

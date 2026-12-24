@@ -19,6 +19,81 @@ export function generateDemoData(
 
   const demoApps: Array<{ appName: string; processName: string; titles: string[] }> = [
     {
+      appName: 'Google Chrome',
+      processName: 'chrome',
+      titles: [
+        'DeskWell — Google AI Studio',
+        'Q4 Budget — Google Sheets',
+        'Lo-fi Focus Mix — YouTube',
+        'YouTube Studio — Channel analytics',
+      ],
+    },
+    {
+      appName: 'Microsoft Edge',
+      processName: 'msedge',
+      titles: ['Microsoft 365 Dashboard', 'Release Notes — GitHub'],
+    },
+    {
+      appName: 'File Explorer',
+      processName: 'explorer',
+      titles: ['D:\\Projects\\Exports'],
+    },
+    {
+      appName: 'Task Manager',
+      processName: 'Taskmgr',
+      titles: ['Performance — CPU & Memory'],
+    },
+    {
+      appName: 'Settings',
+      processName: 'SystemSettings',
+      titles: ['Windows Settings — Display'],
+    },
+    {
+      appName: 'Google',
+      processName: 'Google',
+      titles: ['Search Results'],
+    },
+    {
+      appName: 'Discord',
+      processName: 'Discord',
+      titles: ['#editor-feedback — Creative Team'],
+    },
+    {
+      appName: 'WhatsApp',
+      processName: 'WhatsApp',
+      titles: ['Client Revisions'],
+    },
+    {
+      appName: 'Telegram',
+      processName: 'Telegram',
+      titles: ['DeskWell Beta Group'],
+    },
+    {
+      appName: 'Steam',
+      processName: 'steam',
+      titles: ['Library — Installed Games'],
+    },
+    {
+      appName: 'Epic Games',
+      processName: 'EpicGamesLauncher',
+      titles: ['Epic Games Store'],
+    },
+    {
+      appName: 'GTA V',
+      processName: 'GTA5',
+      titles: ['Grand Theft Auto V'],
+    },
+    {
+      appName: 'Delta Force',
+      processName: 'DeltaForce',
+      titles: ['Delta Force — Hawk Ops'],
+    },
+    {
+      appName: 'VS Code',
+      processName: 'Code',
+      titles: ['TimelinePage.tsx — DeskWell', 'AppsPage.tsx — DeskWell', 'main.cjs — DeskWell'],
+    },
+    {
       appName: 'Antigravity',
       processName: 'Antigravity',
       titles: ['DeskWell Workspace — Agent Session', 'Timeline Feature Refactor'],
@@ -39,19 +114,54 @@ export function generateDemoData(
       titles: ['Client_Highlight_v4.prproj', 'YouTube_Vlog_Cut.prproj', 'Shorts_Edit_Final.prproj'],
     },
     {
-      appName: 'Google Chrome',
-      processName: 'chrome',
-      titles: ['YouTube Studio — Channel analytics', 'Motion Array — Assets', 'DeskWell Research'],
-    },
-    {
-      appName: 'VS Code',
-      processName: 'Code',
-      titles: ['TimelinePage.tsx — DeskWell', 'AppsPage.tsx — DeskWell', 'main.cjs — DeskWell'],
-    },
-    {
       appName: 'After Effects',
       processName: 'AfterFX',
       titles: ['Lower_Third_Pack.aep', 'Logo_Intro_Render.aep'],
+    },
+    {
+      appName: 'Photoshop',
+      processName: 'Photoshop',
+      titles: ['Thumbnail_Final_v2.psd'],
+    },
+    {
+      appName: 'DaVinci Resolve',
+      processName: 'Resolve',
+      titles: ['Color_Grade_Master.drp'],
+    },
+    {
+      appName: 'CapCut',
+      processName: 'CapCut',
+      titles: ['Reel_Edit_1080p'],
+    },
+    {
+      appName: 'Microsoft Word',
+      processName: 'WINWORD',
+      titles: ['Project_Brief.docx'],
+    },
+    {
+      appName: 'Microsoft Excel',
+      processName: 'EXCEL',
+      titles: ['Monthly_Schedule.xlsx'],
+    },
+    {
+      appName: 'Notepad',
+      processName: 'notepad',
+      titles: ['quick-notes.txt'],
+    },
+    {
+      appName: 'Calculator',
+      processName: 'Calculator',
+      titles: ['Standard Calculator'],
+    },
+    {
+      appName: 'Microsoft Store',
+      processName: 'WinStore',
+      titles: ['Library — App Updates'],
+    },
+    {
+      appName: 'Phone Link',
+      processName: 'PhoneExperienceHost',
+      titles: ['Connected Phone'],
     },
     {
       appName: 'Figma',
@@ -64,19 +174,9 @@ export function generateDemoData(
       titles: ['Deep Focus Instrumentals', 'Lo-Fi Beats'],
     },
     {
-      appName: 'Discord',
-      processName: 'Discord',
-      titles: ['#editor-feedback — Creative Team'],
-    },
-    {
-      appName: 'WhatsApp',
-      processName: 'WhatsApp',
-      titles: ['Client Revisions'],
-    },
-    {
-      appName: 'File Explorer',
-      processName: 'explorer',
-      titles: ['D:\\Projects\\Exports'],
+      appName: 'DeskWell',
+      processName: 'DeskWell',
+      titles: ['DeskWell — Wellness Dashboard'],
     },
   ];
 
@@ -254,6 +354,26 @@ export function generateDemoData(
       stretchCount,
       score,
     };
+  }
+
+  // Ensure every showcase demo app appears at least once today so all upgraded icons can be previewed immediately
+  const todayUsed = new Set(appSessions.filter((s) => s.date === today).map((s) => s.appName));
+  const todayBase = getDayStartTs(today) + 8 * 3600_000;
+  let showcaseIdx = 0;
+  for (const picked of demoApps) {
+    if (todayUsed.has(picked.appName)) continue;
+    const startTs = Math.min(now - 90_000, todayBase + showcaseIdx * 65_000);
+    const endTs = Math.min(now - 5_000, startTs + 55_000);
+    if (endTs <= startTs) continue;
+    appSessions.push({
+      id: `demo-showcase-${today}-${showcaseIdx++}`,
+      date: today,
+      appName: picked.appName,
+      processName: picked.processName,
+      windowTitle: picked.titles[0],
+      startTs,
+      endTs,
+    });
   }
 
   return {

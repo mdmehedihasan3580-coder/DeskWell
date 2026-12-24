@@ -4,6 +4,9 @@ import {
   ChevronDown,
   Database,
   Download,
+  Gamepad2,
+  Grid2x2,
+  Info,
   Laptop,
   Moon,
   RotateCcw,
@@ -12,6 +15,7 @@ import {
   Upload,
   Volume2,
 } from 'lucide-react';
+import { BUNDLED_ICON_COUNT } from '../app-icons/useAppIcons';
 import type { NotifPermission } from '../hooks/useNotifications';
 import type { AppSettings, SoundPreset, ThemeMode } from '../types';
 import { TRANSLATIONS } from '../utils/i18n';
@@ -21,8 +25,9 @@ import {
   playWaterPourSound,
 } from '../utils/sound';
 import { getLocalDateKey } from '../utils/time';
-import { triggerDownload } from '../utils/storage';
+import { markBackupTimestamp, triggerDownload } from '../utils/storage';
 import { ConfirmDialog } from './ConfirmDialog';
+import { IconGalleryModal } from './IconGalleryModal';
 import { StorageLocationControl } from './StorageLocationControl';
 
 interface SettingsPageProps {
@@ -39,6 +44,7 @@ interface SettingsPageProps {
   getBackupJSON: () => string;
   onImportJson: (jsonText: string, mode?: 'merge' | 'replace') => boolean;
   onShowToast?: (message: string, tone?: 'teal' | 'blue' | 'neutral') => void;
+  onOpenAbout?: () => void;
 }
 
 export function SettingsPage({
@@ -54,6 +60,7 @@ export function SettingsPage({
   getBackupJSON,
   onImportJson,
   onShowToast,
+  onOpenAbout,
 }: SettingsPageProps) {
   const lang = settings.language;
   const t = TRANSLATIONS[lang].settings;
@@ -64,6 +71,7 @@ export function SettingsPage({
   const [uninstallError, setUninstallError] = useState('');
   const [uninstallBusy, setUninstallBusy] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showIconGallery, setShowIconGallery] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const isDesktopApp = Boolean(
     typeof window !== 'undefined' && window.deskwellDesktop?.isDesktop
@@ -125,6 +133,7 @@ export function SettingsPage({
           setBackupError(res.error || 'Could not save backup file.');
           return false;
         }
+        markBackupTimestamp();
         onShowToast?.(t.keepBackupSavedToast, 'teal');
         return true;
       } catch {
@@ -133,6 +142,7 @@ export function SettingsPage({
       }
     }
     triggerDownload(fileName, json, 'application/json');
+    markBackupTimestamp();
     onShowToast?.(t.keepBackupSavedToast, 'teal');
     return true;
   };
@@ -218,7 +228,7 @@ export function SettingsPage({
 
       {/* 0. Windows Desktop Auto-Start (only shown inside the packaged .exe) */}
       {isDesktopApp && (
-        <section className="surface-card rounded-2xl border border-teal-200/70 bg-gradient-to-br from-teal-50/75 via-white to-white p-5 dark:border-teal-900/60 dark:from-teal-950/35 dark:via-[#111A18] dark:to-[#111A18] sm:p-6">
+        <section className="surface-card rounded-2xl border border-teal-200/70 bg-white p-5 dark:border-[#25413E] dark:bg-[#142B2A] sm:p-6">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -248,13 +258,13 @@ export function SettingsPage({
               }}
               className={`relative mt-1 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
                 autoStartEnabled
-                  ? 'bg-teal-600 dark:bg-teal-500'
-                  : 'bg-slate-300 dark:bg-slate-700'
+                  ? 'bg-[#D5FA42]'
+                  : 'bg-slate-300 dark:bg-[#25413E]'
               }`}
             >
               <span
-                className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
-                  autoStartEnabled ? 'translate-x-6' : 'translate-x-1'
+                className={`inline-block h-4 w-4 rounded-full shadow-xs transition-transform ${
+                  autoStartEnabled ? 'translate-x-6 bg-[#0B1919]' : 'translate-x-1 bg-white'
                 }`}
               />
             </button>
@@ -290,10 +300,10 @@ export function SettingsPage({
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ language: 'bn' })}
-                className={`whitespace-nowrap rounded-lg px-4 py-2 text-xs font-medium transition-colors ${
+                className={`whitespace-nowrap rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
                   lang === 'bn'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-[#D5FA42] text-[#0B1919] shadow-xs'
+                    : 'text-slate-600 dark:text-[#A5BFBC]'
                 }`}
               >
                 বাংলা
@@ -301,10 +311,10 @@ export function SettingsPage({
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ language: 'en' })}
-                className={`whitespace-nowrap rounded-lg px-4 py-2 text-xs font-medium transition-colors ${
+                className={`whitespace-nowrap rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
                   lang === 'en'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-[#D5FA42] text-[#0B1919] shadow-xs'
+                    : 'text-slate-600 dark:text-[#A5BFBC]'
                 }`}
               >
                 English
@@ -489,13 +499,15 @@ export function SettingsPage({
                 }
                 className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
                   settings.ambientSoundsEnabled !== false
-                    ? 'bg-teal-600 dark:bg-teal-500'
-                    : 'bg-slate-300 dark:bg-slate-700'
+                    ? 'bg-[#D5FA42]'
+                    : 'bg-slate-300 dark:bg-[#25413E]'
                 }`}
               >
                 <span
-                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
-                    settings.ambientSoundsEnabled !== false ? 'translate-x-5' : 'translate-x-0.5'
+                  className={`inline-block h-3.5 w-3.5 rounded-full shadow-xs transition-transform ${
+                    settings.ambientSoundsEnabled !== false
+                      ? 'translate-x-5 bg-[#0B1919]'
+                      : 'translate-x-0.5 bg-white'
                   }`}
                 />
               </button>
@@ -567,7 +579,7 @@ export function SettingsPage({
                 onClick={() => {
                   void onRequestPermission();
                 }}
-                className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                className="rounded-xl bg-[#D5FA42] px-4 py-2 text-sm font-semibold text-[#0B1919] transition-colors hover:bg-[#E2FF6A]"
               >
                 {t.enableNotif}
               </button>
@@ -588,12 +600,12 @@ export function SettingsPage({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 max-w-xl">
             <div className="flex flex-wrap items-center gap-2">
-              <Moon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <Moon className="h-4 w-4 text-[#008477] dark:text-[#D5FA42]" />
+              <h2 className="text-base font-semibold text-slate-900 dark:text-[#F5FAF9]">
                 {t.nightGuardTitle}
               </h2>
               {nightGuardActiveNow && (
-                <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300">
+                <span className="rounded-md border border-[#D5FA42]/40 bg-[#D5FA42]/15 px-2 py-0.5 text-[11px] font-semibold text-[#0B1919] dark:text-[#D5FA42]">
                   {t.nightGuardActiveNow}
                 </span>
               )}
@@ -619,13 +631,15 @@ export function SettingsPage({
             }
             className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
               settings.nightGuard?.enabled
-                ? 'bg-indigo-600 dark:bg-indigo-500'
-                : 'bg-slate-300 dark:bg-slate-700'
+                ? 'bg-[#D5FA42]'
+                : 'bg-slate-300 dark:bg-[#25413E]'
             }`}
           >
             <span
-              className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
-                settings.nightGuard?.enabled ? 'translate-x-6' : 'translate-x-1'
+              className={`inline-block h-4 w-4 rounded-full shadow-xs transition-transform ${
+                settings.nightGuard?.enabled
+                  ? 'translate-x-6 bg-[#0B1919]'
+                  : 'translate-x-1 bg-white'
               }`}
             />
           </button>
@@ -697,6 +711,47 @@ export function SettingsPage({
         </div>
       </section>
 
+      {/* 3.4 Quiet During Gaming */}
+      <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 max-w-2xl">
+            <div className="flex items-center gap-2">
+              <Gamepad2 className="h-4.5 w-4.5 text-teal-600 dark:text-teal-400" />
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {lang === 'bn' ? 'গেমিং-এর সময় সাইলেন্ট মোড' : 'Quiet During Gaming'}
+              </h2>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              {lang === 'bn'
+                ? 'কোনো গেম চালু থাকলে রিমাইন্ডারগুলো চুপচাপ অপেক্ষা করবে এবং গেম বন্ধ করার পর আবার স্বাভাবিকভাবে চালু হবে।'
+                : 'Automatically holds reminders silently while a recognized game is in the foreground, then resumes once you exit.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(settings.quietDuringGaming)}
+            aria-label={lang === 'bn' ? 'গেমিং-এর সময় সাইলেন্ট মোড' : 'Quiet During Gaming'}
+            onClick={() =>
+              onUpdateSettings({ quietDuringGaming: !settings.quietDuringGaming })
+            }
+            className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+              settings.quietDuringGaming
+                ? 'bg-[#D5FA42]'
+                : 'bg-slate-300 dark:bg-[#25413E]'
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 rounded-full shadow-xs transition-transform ${
+                settings.quietDuringGaming
+                  ? 'translate-x-6 bg-[#0B1919]'
+                  : 'translate-x-1 bg-white'
+              }`}
+            />
+          </button>
+        </div>
+      </section>
+
       {/* 3.5 Backup, Restore & Uninstall */}
       <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -714,7 +769,7 @@ export function SettingsPage({
               onClick={() => {
                 void handleKeepForBackup();
               }}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#D5FA42] px-4 py-2 text-xs font-semibold text-[#0B1919] transition-colors hover:bg-[#E2FF6A]"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{t.keepBackupBtn}</span>
@@ -821,13 +876,15 @@ export function SettingsPage({
                   }
                   className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
                     settings.useBengaliNumerals
-                      ? 'bg-teal-600 dark:bg-teal-500'
-                      : 'bg-slate-300 dark:bg-slate-700'
+                      ? 'bg-[#D5FA42]'
+                      : 'bg-slate-300 dark:bg-[#25413E]'
                   }`}
                 >
                   <span
-                    className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
-                      settings.useBengaliNumerals ? 'translate-x-6' : 'translate-x-1'
+                    className={`inline-block h-4 w-4 rounded-full shadow-xs transition-transform ${
+                      settings.useBengaliNumerals
+                        ? 'translate-x-6 bg-[#0B1919]'
+                        : 'translate-x-1 bg-white'
                     }`}
                   />
                 </button>
@@ -908,13 +965,15 @@ export function SettingsPage({
                   }
                   className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
                     settings.screenLimitEnabled
-                      ? 'bg-teal-600 dark:bg-teal-500'
-                      : 'bg-slate-300 dark:bg-slate-700'
+                      ? 'bg-[#D5FA42]'
+                      : 'bg-slate-300 dark:bg-[#25413E]'
                   }`}
                 >
                   <span
-                    className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
-                      settings.screenLimitEnabled ? 'translate-x-6' : 'translate-x-1'
+                    className={`inline-block h-4 w-4 rounded-full shadow-xs transition-transform ${
+                      settings.screenLimitEnabled
+                        ? 'translate-x-6 bg-[#0B1919]'
+                        : 'translate-x-1 bg-white'
                     }`}
                   />
                 </button>
@@ -933,10 +992,22 @@ export function SettingsPage({
                 <button
                   type="button"
                   onClick={onLoadDemo}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-teal-600 px-4 py-2 text-xs font-medium text-white hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#D5FA42] px-4 py-2 text-xs font-semibold text-[#0B1919] transition-colors hover:bg-[#E2FF6A]"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>{t.loadDemoBtn}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowIconGallery(true)}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <Grid2x2 className="h-3.5 w-3.5" />
+                  <span>
+                    {lang === 'bn'
+                      ? `সব আইকন দেখুন (${BUNDLED_ICON_COUNT})`
+                      : `Preview icons (${BUNDLED_ICON_COUNT})`}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1008,16 +1079,47 @@ export function SettingsPage({
         )}
       </section>
 
-      {appVersion && (
-        <p className="pt-1 text-center font-mono-num text-[11px] text-slate-400 dark:text-slate-500">
-          DeskWell v{appVersion} ·{' '}
-          {window.deskwellDesktop?.engine === 'rust'
-            ? 'Rust'
-            : isDesktopApp
-              ? 'Electron'
-              : 'Web'}{' '}
-          · 100% Offline
-        </p>
+      {onOpenAbout ? (
+        <button
+          type="button"
+          onClick={onOpenAbout}
+          className="surface-card flex w-full items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white/95 px-5 py-4 text-left transition-colors hover:border-teal-300/80 hover:bg-teal-50/40 dark:border-slate-800/80 dark:bg-[#111A18]/95 dark:hover:border-teal-800/70 dark:hover:bg-teal-950/25 sm:px-6"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
+              <Info className="h-4.5 w-4.5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {lang === 'bn' ? 'অ্যাপ সম্পর্কে' : 'About DeskWell'}
+              </p>
+              <p className="mt-0.5 truncate font-mono-num text-[11px] text-slate-500 dark:text-slate-400">
+                v{appVersion || '1.0.2'} ·{' '}
+                {window.deskwellDesktop?.engine === 'rust'
+                  ? 'Rust'
+                  : isDesktopApp
+                    ? 'Electron'
+                    : 'Web'}{' '}
+                · {lang === 'bn' ? 'ভার্সন ও আরও অ্যাপ দেখুন' : 'Version & more apps'}
+              </p>
+            </div>
+          </div>
+          <span className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+            {lang === 'bn' ? 'খুলুন' : 'Open'}
+          </span>
+        </button>
+      ) : (
+        appVersion && (
+          <p className="pt-1 text-center font-mono-num text-[11px] text-slate-400 dark:text-slate-500">
+            DeskWell v{appVersion} ·{' '}
+            {window.deskwellDesktop?.engine === 'rust'
+              ? 'Rust'
+              : isDesktopApp
+                ? 'Electron'
+                : 'Web'}{' '}
+            · 100% Offline
+          </p>
+        )
       )}
 
       <ConfirmDialog
@@ -1069,7 +1171,7 @@ export function SettingsPage({
                 onClick={() => {
                   void handleRunUninstall(true);
                 }}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-teal-700 disabled:opacity-50 dark:bg-teal-500 dark:text-slate-950"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#D5FA42] px-4 py-2.5 text-xs font-semibold text-[#0B1919] transition-colors hover:bg-[#E2FF6A] disabled:opacity-50"
               >
                 <Download className="h-4 w-4" />
                 <span>{t.uninstallWithBackupBtn}</span>
@@ -1097,6 +1199,13 @@ export function SettingsPage({
           </div>
         </div>
       )}
+
+      <IconGalleryModal
+        open={showIconGallery}
+        lang={lang}
+        initialDark={settings.theme !== 'light'}
+        onClose={() => setShowIconGallery(false)}
+      />
     </div>
   );
 }

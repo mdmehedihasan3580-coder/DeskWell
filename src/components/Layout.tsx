@@ -6,6 +6,7 @@ import {
   BellRing,
   ChevronRight,
   Clock,
+  Info,
   LayoutDashboard,
   Monitor,
   Moon,
@@ -20,6 +21,7 @@ import type { AppSettings, DailyStats, Language, NavPage, ToastMessage } from '.
 import { TRANSLATIONS } from '../utils/i18n';
 import { formatClockTime, formatDigits, formatFriendlyDate } from '../utils/time';
 import { CountdownRing } from './CountdownRing';
+import { DeskWellLogo } from './DeskWellLogo';
 
 interface LayoutProps {
   activePage: NavPage;
@@ -33,6 +35,7 @@ interface LayoutProps {
   onToggleQuickDnd: () => void;
   onToggleLanguage: (lang: Language) => void;
   onToggleTheme: () => void;
+  onOpenAbout?: () => void;
   toasts: ToastMessage[];
   onDismissToast: (id: string) => void;
   children: React.ReactNode;
@@ -63,6 +66,7 @@ export function Layout({
   onToggleQuickDnd,
   onToggleLanguage,
   onToggleTheme,
+  onOpenAbout,
   toasts,
   onDismissToast,
   children,
@@ -117,29 +121,7 @@ export function Layout({
 
   const scoreRatio = Math.max(0, Math.min(1, todayStats.score / 100));
 
-  const brandLogo = (
-    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-sm shadow-teal-600/25 md:h-9 md:w-9">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path
-          d="M12 3C7.5 3 4 6.5 4 11c0 4.5 3.5 8 8 8s8-3.5 8-8"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-        <path
-          d="M12 7v4l3 2"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M19.5 4.5c0 1.8-1.4 3.2-3 3.2 0-1.8 1.2-3.2 3-3.2Z"
-          fill="currentColor"
-        />
-      </svg>
-    </div>
-  );
+  const brandLogo = <DeskWellLogo className="h-8 w-8 rounded-xl md:h-9 md:w-9" />;
 
   const handleMobileNav = (page: NavPage) => {
     setMoreOpen(false);
@@ -147,15 +129,15 @@ export function Layout({
   };
 
   return (
-    <div className="flex min-h-screen overflow-x-clip text-slate-900 transition-colors dark:text-slate-100">
+    <div className="flex min-h-screen overflow-x-clip bg-[#F3F7F6] text-[#0B1919] transition-colors dark:bg-[#0B1919] dark:text-[#F5FAF9]">
       {/* Desktop Left Sidebar (hidden on mobile < md) */}
       <aside
         aria-label="Primary navigation"
-        className="sticky top-0 hidden h-screen w-[224px] shrink-0 flex-col border-r border-slate-200/75 bg-white/80 backdrop-blur-xl dark:border-slate-800/75 dark:bg-[#0E1514]/85 md:flex lg:w-[252px]"
+        className="sticky top-0 hidden h-screen w-[224px] shrink-0 flex-col border-r border-slate-200/80 bg-white dark:border-[#25413E] dark:bg-[#142B2A] md:flex lg:w-[252px]"
       >
         <div className="flex h-16 items-center gap-3 px-5">
           {brandLogo}
-          <span className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+          <span className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-[#0B1919] dark:text-[#F5FAF9]">
             {t.brandName}
           </span>
         </div>
@@ -169,15 +151,15 @@ export function Layout({
                 type="button"
                 onClick={() => onNavigate(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`group flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-all duration-150 whitespace-nowrap ${
+                className={`group flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-gradient-to-r from-teal-500/12 to-emerald-500/8 text-teal-800 shadow-[inset_0_0_0_1px_rgba(13,148,136,0.18)] dark:from-teal-500/20 dark:to-emerald-500/10 dark:text-teal-300 dark:shadow-[inset_0_0_0_1px_rgba(45,212,191,0.2)]'
-                    : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/55 dark:hover:text-slate-100'
+                    ? 'bg-[#008477]/12 text-[#008477] ring-1 ring-inset ring-[#008477]/20 dark:bg-[#60E5C6]/15 dark:text-[#60E5C6] dark:ring-[#60E5C6]/25'
+                    : 'text-slate-600 hover:bg-slate-100/80 hover:text-[#0B1919] dark:text-[#A5BFBC] dark:hover:bg-[#193533] dark:hover:text-[#F5FAF9]'
                 }`}
               >
                 <Icon
-                  className={`h-[18px] w-[18px] shrink-0 transition-transform duration-150 ${
-                    active ? 'text-teal-700 dark:text-teal-300' : 'group-hover:scale-105'
+                  className={`h-[18px] w-[18px] shrink-0 ${
+                    active ? 'text-[#008477] dark:text-[#60E5C6]' : ''
                   }`}
                 />
                 <span className="truncate">{t.nav[id]}</span>
@@ -186,27 +168,27 @@ export function Layout({
           })}
         </nav>
 
-        <div className="space-y-3 border-t border-slate-200/70 p-4 dark:border-slate-800/70">
+        <div className="space-y-2.5 border-t border-slate-200/80 p-4 dark:border-[#25413E]">
           <button
             type="button"
             onClick={() => onNavigate('dashboard')}
-            className="flex w-full items-center gap-3 rounded-xl bg-slate-50/90 p-3 text-left transition-colors hover:bg-slate-100 dark:bg-slate-900/65 dark:hover:bg-slate-800/80"
+            className="flex w-full items-center gap-3 rounded-xl border border-transparent bg-slate-50/90 p-3 text-left transition-colors hover:bg-slate-100 dark:border-[#25413E] dark:bg-[#0F2120] dark:hover:bg-[#193533]"
           >
             <CountdownRing
               progress={scoreRatio}
               size={44}
               strokeWidth={4}
-              gradientColors={['#0D9488', '#2563EB']}
+              colorClass="stroke-[#9DC211] dark:stroke-[#D5FA42]"
             >
-              <span className="font-mono-num text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+              <span className="font-mono-num text-[11px] font-semibold text-[#0B1919] dark:text-[#D5FA42]">
                 {formatDigits(todayStats.score, lang, bnDigits)}
               </span>
             </CountdownRing>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
+              <p className="truncate text-xs font-semibold text-[#0B1919] dark:text-[#F5FAF9]">
                 {t.dashboard.dailySummaryLabel}
               </p>
-              <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-[#A5BFBC]">
                 {settings.isPaused
                   ? t.topbar.pausedStatus
                   : settings.dnd.enabled && settings.dnd.untilTs
@@ -215,50 +197,61 @@ export function Layout({
               </p>
             </div>
           </button>
+
+          {onOpenAbout && (
+            <button
+              type="button"
+              onClick={onOpenAbout}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100/80 hover:text-[#0B1919] dark:text-[#A5BFBC] dark:hover:bg-[#193533] dark:hover:text-[#F5FAF9]"
+            >
+              <Info className="h-4 w-4 shrink-0" />
+              <span className="truncate">{lang === 'bn' ? 'অ্যাপ সম্পর্কে' : 'About'}</span>
+            </button>
+          )}
         </div>
       </aside>
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Responsive Top Bar (calm & roomy on phones, full controls on desktop) */}
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2.5 border-b border-slate-200/70 bg-white/85 px-3.5 backdrop-blur-xl dark:border-slate-800/70 dark:bg-[#0E1514]/88 sm:px-5 md:h-16 md:gap-6 md:px-6 lg:px-8">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2.5 border-b border-slate-200/80 bg-white/95 px-3.5 backdrop-blur-md dark:border-[#25413E] dark:bg-[#142B2A] sm:px-5 md:h-16 md:gap-6 md:px-6 lg:px-8">
           {/* Mobile: Brand Logo + Name (+ subtle status dot) | Desktop: Today's date & status */}
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex min-w-0 items-center gap-2 md:hidden">
               {brandLogo}
-              <span className="truncate whitespace-nowrap text-[15px] font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+              <span className="truncate whitespace-nowrap text-[15px] font-semibold tracking-tight text-[#0B1919] dark:text-[#F5FAF9]">
                 {t.brandName}
               </span>
               {(settings.isPaused || settings.dnd.enabled) && (
                 <span
                   aria-label={settings.isPaused ? t.topbar.pausedStatus : t.topbar.dndActive}
                   className={`h-2 w-2 shrink-0 rounded-full ${
-                    settings.isPaused ? 'bg-amber-500' : 'bg-blue-500'
+                    settings.isPaused ? 'bg-[#D5FA42]' : 'bg-[#60E5C6]'
                   }`}
                 />
               )}
             </div>
 
             <div className="hidden min-w-0 items-center gap-3 md:flex">
-              <p className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">
+              <p className="truncate text-sm font-medium text-[#0B1919] dark:text-[#F5FAF9]">
                 {formattedDate}
               </p>
               {settings.isPaused && (
                 <>
-                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                  <span aria-hidden="true" className="text-slate-300 dark:text-[#25413E]">
                     ·
                   </span>
-                  <span className="whitespace-nowrap text-xs font-medium text-amber-700 dark:text-amber-400">
+                  <span className="whitespace-nowrap text-xs font-medium text-amber-700 dark:text-[#D5FA42]">
                     {t.topbar.pausedStatus}
                   </span>
                 </>
               )}
               {settings.dnd.enabled && settings.dnd.untilTs && (
                 <>
-                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                  <span aria-hidden="true" className="text-slate-300 dark:text-[#25413E]">
                     ·
                   </span>
-                  <span className="whitespace-nowrap text-xs font-medium text-blue-700 dark:text-blue-400">
+                  <span className="whitespace-nowrap text-xs font-medium text-[#008477] dark:text-[#D5FA42]">
                     {t.topbar.dndActive}
                   </span>
                 </>
@@ -275,8 +268,8 @@ export function Layout({
               aria-label={settings.dnd.enabled ? t.dashboard.quickDndOff : t.dashboard.quickDndOn}
               className={`hidden h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors sm:inline-flex sm:px-3 ${
                 settings.dnd.enabled
-                  ? 'bg-blue-600 text-white hover:bg-blue-700'
-                  : 'border border-slate-200/90 bg-white/80 text-slate-700 hover:bg-slate-50 dark:border-slate-700/90 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800'
+                  ? 'bg-[#008477] text-white dark:bg-[#D5FA42] dark:text-[#0B1919]'
+                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#F5FAF9] dark:hover:bg-[#193533]'
               }`}
             >
               <BellOff className="h-3.5 w-3.5" />
@@ -290,10 +283,10 @@ export function Layout({
               type="button"
               onClick={onTogglePause}
               aria-label={settings.isPaused ? t.topbar.resume : t.topbar.pause}
-              className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors sm:px-3.5 ${
+              className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors sm:px-3.5 ${
                 settings.isPaused
-                  ? 'bg-teal-600 text-white hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400'
-                  : 'border border-slate-200/90 bg-white/80 text-slate-700 hover:bg-slate-50 dark:border-slate-700/90 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800'
+                  ? 'bg-[#D5FA42] text-[#0B1919] hover:bg-[#E2FF6A]'
+                  : 'border border-[#D5FA42]/55 bg-[#D5FA42]/12 text-[#0B1919] hover:bg-[#D5FA42]/22 dark:border-[#D5FA42]/50 dark:bg-[#D5FA42]/15 dark:text-[#D5FA42] dark:hover:bg-[#D5FA42]/25'
               }`}
             >
               {settings.isPaused ? (
@@ -311,7 +304,7 @@ export function Layout({
               type="button"
               onClick={onToggleTheme}
               aria-label={settings.theme === 'dark' ? t.settings.themeLight : t.settings.themeDark}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 bg-white/80 text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700/90 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0B1919] dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#A5BFBC] dark:hover:bg-[#193533] dark:hover:text-[#F5FAF9]"
             >
               {isDarkActive ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -320,15 +313,15 @@ export function Layout({
             <div
               role="group"
               aria-label={t.settings.languageLabel}
-              className="flex shrink-0 items-center rounded-lg border border-slate-200/90 bg-slate-100/80 p-0.5 dark:border-slate-700/80 dark:bg-slate-900/80"
+              className="flex shrink-0 items-center rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 dark:border-[#25413E] dark:bg-[#0F2120]"
             >
               <button
                 type="button"
                 onClick={() => onToggleLanguage('bn')}
-                className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition-colors sm:px-2.5 sm:text-xs ${
+                className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition-colors sm:px-2.5 sm:text-xs ${
                   lang === 'bn'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                    ? 'bg-[#D5FA42] text-[#0B1919] shadow-xs'
+                    : 'text-slate-600 hover:text-[#0B1919] dark:text-[#A5BFBC] dark:hover:text-[#F5FAF9]'
                 }`}
               >
                 {lang === 'bn' ? 'বাংলা' : 'বাং'}
@@ -336,10 +329,10 @@ export function Layout({
               <button
                 type="button"
                 onClick={() => onToggleLanguage('en')}
-                className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition-colors sm:px-2.5 sm:text-xs ${
+                className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition-colors sm:px-2.5 sm:text-xs ${
                   lang === 'en'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                    ? 'bg-[#D5FA42] text-[#0B1919] shadow-xs'
+                    : 'text-slate-600 hover:text-[#0B1919] dark:text-[#A5BFBC] dark:hover:text-[#F5FAF9]'
                 }`}
               >
                 EN
@@ -380,11 +373,11 @@ export function Layout({
           aria-label={moreLabel}
         >
           <div
-            className="w-full rounded-t-3xl border-t border-slate-200/80 bg-white px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl animate-gentle-pop dark:border-slate-800 dark:bg-[#101917]"
+            className="w-full rounded-t-3xl border-t border-slate-200/80 bg-white px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl animate-gentle-pop dark:border-[#25413E] dark:bg-[#142B2A]"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Grab handle */}
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-300/80 dark:bg-slate-700" />
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-300/80 dark:bg-[#25413E]" />
 
             <div className="mb-4 flex items-center justify-between px-1">
               <div className="flex items-center gap-3">
@@ -392,9 +385,9 @@ export function Layout({
                   progress={scoreRatio}
                   size={40}
                   strokeWidth={4}
-                  gradientColors={['#0D9488', '#2563EB']}
+                  colorClass="stroke-[#9DC211] dark:stroke-[#D5FA42]"
                 >
-                  <span className="font-mono-num text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+                  <span className="font-mono-num text-[11px] font-semibold text-[#0B1919] dark:text-[#D5FA42]">
                     {formatDigits(todayStats.score, lang, bnDigits)}
                   </span>
                 </CountdownRing>
@@ -430,18 +423,35 @@ export function Layout({
                     onClick={() => handleMobileNav(id)}
                     className={`flex w-full items-center justify-between rounded-2xl px-4 py-3.5 text-left transition-colors ${
                       active
-                        ? 'bg-teal-50 text-teal-800 ring-1 ring-teal-200/80 dark:bg-teal-500/15 dark:text-teal-200 dark:ring-teal-500/30'
-                        : 'bg-slate-50 text-slate-800 hover:bg-slate-100 dark:bg-slate-900/75 dark:text-slate-100 dark:hover:bg-slate-800'
+                        ? 'bg-[#D5FA42]/15 text-[#0B1919] ring-1 ring-[#9DC211]/45 dark:bg-[#D5FA42]/12 dark:text-[#D5FA42] dark:ring-[#D5FA42]/35'
+                        : 'bg-slate-50 text-slate-800 hover:bg-slate-100 dark:bg-[#0F2120] dark:text-[#F5FAF9] dark:hover:bg-[#193533]'
                     }`}
                   >
                     <span className="flex items-center gap-3 text-sm font-medium">
-                      <Icon className={`h-5 w-5 ${active ? 'text-teal-700 dark:text-teal-300' : 'text-slate-500 dark:text-slate-400'}`} />
+                      <Icon className={`h-5 w-5 ${active ? 'text-[#6F8D00] dark:text-[#D5FA42]' : 'text-slate-500 dark:text-[#A5BFBC]'}`} />
                       <span>{t.nav[id]}</span>
                     </span>
                     <ChevronRight className="h-4 w-4 text-slate-400" />
                   </button>
                 );
               })}
+
+              {onOpenAbout && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onOpenAbout();
+                  }}
+                  className="flex w-full items-center justify-between rounded-2xl bg-slate-50 px-4 py-3.5 text-left text-slate-800 transition-colors hover:bg-slate-100 dark:bg-slate-900/75 dark:text-slate-100 dark:hover:bg-slate-800"
+                >
+                  <span className="flex items-center gap-3 text-sm font-medium">
+                    <Info className="h-5 w-5 text-slate-500 dark:text-slate-400" />
+                    <span>{lang === 'bn' ? 'অ্যাপ সম্পর্কে' : 'About'}</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-slate-400" />
+                </button>
+              )}
             </div>
 
             {/* Quick Mobile Actions (DND + Pause) */}
@@ -454,8 +464,8 @@ export function Layout({
                 }}
                 className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold transition-colors ${
                   settings.dnd.enabled
-                    ? 'bg-blue-600 text-white'
-                    : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                    ? 'bg-[#008477] text-white dark:bg-[#60E5C6] dark:text-[#0B1919]'
+                    : 'border border-slate-200 bg-white text-slate-700 dark:border-[#25413E] dark:bg-[#0B1919] dark:text-[#F5FAF9]'
                 }`}
               >
                 <BellOff className="h-4 w-4 shrink-0" />
@@ -472,8 +482,8 @@ export function Layout({
                 }}
                 className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold transition-colors ${
                   settings.isPaused
-                    ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
-                    : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                    ? 'bg-[#D5FA42] text-[#0B1919]'
+                    : 'border border-[#D5FA42]/55 bg-[#D5FA42]/12 text-[#0B1919] dark:border-[#D5FA42]/50 dark:bg-[#D5FA42]/15 dark:text-[#D5FA42]'
                 }`}
               >
                 {settings.isPaused ? (
@@ -493,7 +503,7 @@ export function Layout({
       {/* Mobile Bottom Navigation Bar — Clean 5-tab layout with readable full labels (< md) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200/80 bg-white/94 px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] backdrop-blur-xl dark:border-slate-800/85 dark:bg-[#0E1514]/94 md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200/80 bg-white/95 px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] backdrop-blur-md dark:border-[#25413E] dark:bg-[#142B2A] md:hidden"
       >
         <div className="grid grid-cols-5 gap-1">
           {MOBILE_PRIMARY_IDS.map((id) => {
@@ -508,8 +518,8 @@ export function Layout({
                 aria-current={active ? 'page' : undefined}
                 className={`flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1 text-[11px] font-medium transition-colors ${
                   active
-                    ? 'bg-teal-50 text-teal-800 dark:bg-teal-500/18 dark:text-teal-300'
-                    : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                    ? 'bg-[#008477]/12 text-[#008477] dark:bg-[#60E5C6]/15 dark:text-[#60E5C6]'
+                    : 'text-slate-500 hover:text-[#0B1919] dark:text-[#A5BFBC] dark:hover:text-[#F5FAF9]'
                 }`}
               >
                 <Icon className="h-[19px] w-[19px] shrink-0" />
@@ -526,8 +536,8 @@ export function Layout({
             aria-expanded={moreOpen}
             className={`relative flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1 text-[11px] font-medium transition-colors ${
               moreOpen || isMorePageActive
-                ? 'bg-teal-50 text-teal-800 dark:bg-teal-500/18 dark:text-teal-300'
-                : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                ? 'bg-[#008477]/12 text-[#008477] dark:bg-[#60E5C6]/15 dark:text-[#60E5C6]'
+                : 'text-slate-500 hover:text-[#0B1919] dark:text-[#A5BFBC] dark:hover:text-[#F5FAF9]'
             }`}
           >
             <MoreHorizontal className="h-[19px] w-[19px] shrink-0" />
@@ -538,7 +548,7 @@ export function Layout({
         </div>
       </nav>
 
-      {/* Subtle glass Toast Stack (floats above bottom nav on mobile) */}
+      {/* Subtle Toast Stack (floats above bottom nav on mobile) */}
       {toasts.length > 0 && (
         <div
           aria-live="polite"
@@ -547,7 +557,7 @@ export function Layout({
           {toasts.map((toast) => (
             <div
               key={toast.id}
-              className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white/95 px-4 py-3 text-sm font-medium text-slate-800 shadow-xl backdrop-blur-md animate-toast-in dark:border-slate-700/80 dark:bg-[#141F1C]/95 dark:text-slate-100"
+              className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-[#0B1919] shadow-lg animate-toast-in dark:border-[#25413E] dark:bg-[#142B2A] dark:text-[#F5FAF9]"
             >
               <span className="min-w-0 flex-1">{toast.text}</span>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -558,7 +568,7 @@ export function Layout({
                       toast.onUndo?.();
                       onDismissToast(toast.id);
                     }}
-                    className="whitespace-nowrap rounded-md px-2 py-1 text-xs font-semibold text-teal-700 transition-colors hover:bg-teal-50 dark:text-teal-300 dark:hover:bg-teal-500/15"
+                    className="whitespace-nowrap rounded-md px-2 py-1 text-xs font-semibold text-[#008477] transition-colors hover:bg-[#008477]/10 dark:text-[#D5FA42] dark:hover:bg-[#D5FA42]/10"
                   >
                     {toast.undoLabel}
                   </button>

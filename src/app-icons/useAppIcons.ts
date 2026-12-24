@@ -10,13 +10,18 @@ const categoryModules = import.meta.glob('./categories/*.json', {
   import: 'default',
 }) as Record<string, Record<string, string>>;
 
-// Map icon slug -> raw <svg>...</svg> markup across all category files
+// Map icon slug -> raw <svg>...</svg> markup and category across all category files
 const RAW_SVG_BY_SLUG: Record<string, string> = {};
-for (const icons of Object.values(categoryModules)) {
+const CATEGORY_BY_SLUG: Record<string, string> = {};
+for (const [filePath, icons] of Object.entries(categoryModules)) {
   if (!icons || typeof icons !== 'object') continue;
+  const match = filePath.match(/\/([^/]+)\.json$/);
+  const category = match ? match[1] : 'other';
   for (const [slug, svg] of Object.entries(icons)) {
     if (typeof svg === 'string' && svg.trim().startsWith('<svg')) {
-      RAW_SVG_BY_SLUG[slug.toLowerCase()] = svg;
+      const key = slug.toLowerCase();
+      RAW_SVG_BY_SLUG[key] = svg;
+      CATEGORY_BY_SLUG[key] = category;
     }
   }
 }
@@ -33,6 +38,21 @@ function getSvgDataUrl(slug: string): string | null {
 }
 
 export const BUNDLED_ICON_COUNT = Object.keys(RAW_SVG_BY_SLUG).length;
+
+export interface BundledIconEntry {
+  slug: string;
+  category: string;
+}
+
+export function getBundledIconCatalog(): BundledIconEntry[] {
+  return Object.keys(RAW_SVG_BY_SLUG)
+    .sort()
+    .map((slug) => ({ slug, category: CATEGORY_BY_SLUG[slug] || 'other' }));
+}
+
+export function getBundledIconUrlBySlug(slug: string): string | null {
+  return getSvgDataUrl(slug.toLowerCase());
+}
 
 // Friendly names, Windows executable names, and common aliases -> SVG slug
 const APP_ALIASES: Record<string, string> = {
@@ -193,6 +213,10 @@ const APP_ALIASES: Record<string, string> = {
   winamp: 'winamp',
 
   // Communication & Social
+  'whatsapp web': 'whatsappweb',
+  whatsappweb: 'whatsappweb',
+  'web.whatsapp': 'whatsappweb',
+  'web.whatsapp.com': 'whatsappweb',
   whatsapp: 'whatsapp',
   'whatsapp.root': 'whatsapp',
   'whatsapp desktop': 'whatsapp',
@@ -324,9 +348,41 @@ const APP_ALIASES: Record<string, string> = {
   nvidia: 'nvidia',
   'nvidia app': 'nvidia',
   amd: 'amd',
+  'amd software': 'amdsoftware',
+  amdsoftware: 'amdsoftware',
+  adrenalin: 'amdsoftware',
+  'amd adrenalin': 'amdsoftware',
+  'amd software: adrenalin edition': 'amdsoftware',
+  'ryzen master': 'amdryzenmaster',
+  'amd ryzen master': 'amdryzenmaster',
+  amdryzenmaster: 'amdryzenmaster',
+  radeon: 'radeon',
+  'radeon software': 'radeon',
+  'amd radeon': 'radeon',
   intel: 'intel',
   razer: 'razer',
   asus: 'asus',
+  myasus: 'myasus',
+  'my asus': 'myasus',
+  armourycrate: 'armourycrate',
+  'armoury crate': 'armourycrate',
+  aurasync: 'aurasync',
+  'aura sync': 'aurasync',
+  gputweak: 'gputweak',
+  'gpu tweak': 'gputweak',
+  'gpu tweak iii': 'gputweak',
+  ghelper: 'ghelper',
+  'g-helper': 'ghelper',
+  'g helper': 'ghelper',
+  'asus rog': 'republicofgamers',
+  codeacademy: 'codecademy',
+  'google ai studio': 'googleaistudio',
+  'ai studio': 'googleaistudio',
+  aistudio: 'googleaistudio',
+  googleaistudio: 'googleaistudio',
+  sheets: 'googlesheets',
+  docs: 'googledocs',
+  slides: 'googleslides',
   msi: 'msi',
 
   // OS, Remote, VPN & Utilities
@@ -1025,4 +1081,300 @@ export function isDeskWellApp(appName: string): boolean {
 
 export function getDeskWellLogoUrl(): string | null {
   return getSvgDataUrl('deskwell');
+}
+
+export interface WindowTitleIconMatch {
+  slug: string;
+  url: string;
+  label: string;
+}
+
+const BROWSER_SLUGS = new Set([
+  'googlechrome',
+  'chromium',
+  'microsoftedge',
+  'firefox',
+  'brave',
+  'braveorigin',
+  'opera',
+  'operagx',
+  'vivaldi',
+  'arc',
+  'safari',
+  'torbrowser',
+  'zenbrowser',
+  'floorp',
+  'librewolf',
+  'duckduckgo',
+  'ecosia',
+  'kagi',
+  'qwant',
+  'searxng',
+  'startpage',
+  'ghostery',
+  'waterfox',
+  'ublockorigin',
+]);
+
+const GENERIC_TAB_NOISE = new Set([
+  'new tab',
+  'untitled',
+  'home',
+  'page',
+  'settings',
+  'downloads',
+  'extensions',
+  'history',
+  'bookmarks',
+  'incognito',
+  'private',
+  'inprivate',
+  'personal',
+  'work',
+  'profile',
+  'sign in',
+  'log in',
+  'login',
+  'dashboard',
+  'search',
+]);
+
+// High-signal safe word-boundary keywords for tab titles (prevents accidental substring hits)
+const TITLE_DOMAIN_MAP: Array<[RegExp, string, string]> = [
+  [/\bgoogle ai studio\b/i, 'googleaistudio', 'Google AI Studio'],
+  [/\baistudio\.google\.com\b/i, 'googleaistudio', 'Google AI Studio'],
+  [/\bai studio\b/i, 'googleaistudio', 'Google AI Studio'],
+  [/\byoutube studio\b/i, 'youtubestudio', 'YouTube Studio'],
+  [/\byoutube music\b/i, 'youtubemusic', 'YouTube Music'],
+  [/\byoutube gaming\b/i, 'youtubegaming', 'YouTube Gaming'],
+  [/\byoutube\b/i, 'youtube', 'YouTube'],
+  [/\bgoogle sheets\b/i, 'googlesheets', 'Google Sheets'],
+  [/\bgoogle docs\b/i, 'googledocs', 'Google Docs'],
+  [/\bgoogle slides\b/i, 'googleslides', 'Google Slides'],
+  [/\bgoogle drive\b/i, 'googledrive', 'Google Drive'],
+  [/\bgoogle meet\b/i, 'googlemeet', 'Google Meet'],
+  [/\bgoogle calendar\b/i, 'googlecalendar', 'Google Calendar'],
+  [/\bgoogle tasks\b/i, 'googletasks', 'Google Tasks'],
+  [/\bgoogle messages\b/i, 'googlemessages', 'Google Messages'],
+  [/\bgoogle earth\b/i, 'googleearth', 'Google Earth'],
+  [/\bgoogle gemini\b/i, 'googlegemini', 'Google Gemini'],
+  [/\bgemini\b/i, 'googlegemini', 'Gemini'],
+  [/\bwhatsapp web\b/i, 'whatsappweb', 'WhatsApp Web'],
+  [/\bweb\.whatsapp\.com\b/i, 'whatsappweb', 'WhatsApp Web'],
+  [/\bwhatsapp\b/i, 'whatsapp', 'WhatsApp'],
+  [/\bclaude code\b/i, 'claudecode', 'Claude Code'],
+  [/\bclaude\b/i, 'claude', 'Claude'],
+  [/\bchatgpt\b/i, 'chatgpt', 'ChatGPT'],
+  [/\bdeepseek\b/i, 'deepseek', 'DeepSeek'],
+  [/\bperplexity\b/i, 'perplexity', 'Perplexity'],
+  [/\bgrok\b/i, 'grok', 'Grok'],
+  [/\bdeskwell\b/i, 'deskwell', 'DeskWell'],
+  [/\bgithub\b/i, 'github', 'GitHub'],
+  [/\bgitlab\b/i, 'gitlab', 'GitLab'],
+  [/\bstackoverflow\b|\bstack overflow\b/i, 'stackoverflow', 'Stack Overflow'],
+  [/\bfigma\b/i, 'figma', 'Figma'],
+  [/\bcanva\b/i, 'canva', 'Canva'],
+  [/\bnotion\b/i, 'notion', 'Notion'],
+  [/\bgmail\b/i, 'gmail', 'Gmail'],
+  [/\boutlook\b/i, 'microsoftoutlook', 'Outlook'],
+  [/\bmicrosoft teams\b/i, 'microsoftteams', 'Microsoft Teams'],
+  [/\bfacebook\b/i, 'facebook', 'Facebook'],
+  [/\bmessenger\b/i, 'messenger', 'Messenger'],
+  [/\binstagram\b/i, 'instagram', 'Instagram'],
+  [/\blinkedin\b/i, 'linkedin', 'LinkedIn'],
+  [/\breddit\b/i, 'reddit', 'Reddit'],
+  [/\bx\.com\b|\btwitter\b/i, 'x', 'X'],
+  [/\bdiscord\b/i, 'discord', 'Discord'],
+  [/\btelegram\b/i, 'telegram', 'Telegram'],
+  [/\bslack\b/i, 'slack', 'Slack'],
+  [/\bnetflix\b/i, 'netflix', 'Netflix'],
+  [/\bspotify\b/i, 'spotify', 'Spotify'],
+  [/\btwitch\b/i, 'twitch', 'Twitch'],
+  [/\bprime video\b/i, 'primevideo', 'Prime Video'],
+  [/\bhotstar\b/i, 'hotstar', 'Hotstar'],
+  [/\bchorki\b/i, 'chorki', 'Chorki'],
+  [/\bhoichoi\b/i, 'hoichoi', 'Hoichoi'],
+  [/\btoffee\b/i, 'toffee', 'Toffee'],
+  [/\bcrunchyroll\b/i, 'crunchyroll', 'Crunchyroll'],
+  [/\bwikipedia\b/i, 'wikipedia', 'Wikipedia'],
+  [/\btrello\b/i, 'trello', 'Trello'],
+  [/\bjira\b/i, 'jira', 'Jira'],
+  [/\blinear\b/i, 'linear', 'Linear'],
+  [/\bvercel\b/i, 'vercel', 'Vercel'],
+  [/\bnetlify\b/i, 'netlify', 'Netlify'],
+  [/\bcloudflare\b/i, 'cloudflare', 'Cloudflare'],
+  [/\bsupabase\b/i, 'supabase', 'Supabase'],
+  [/\bfirebase\b/i, 'firebase', 'Firebase'],
+  [/\bupwork\b/i, 'upwork', 'Upwork'],
+  [/\bfiverr\b/i, 'fiverr', 'Fiverr'],
+  [/\bdaraz\b/i, 'daraz', 'Daraz'],
+  [/\bbkash\b/i, 'bkash', 'bKash'],
+  [/\bnagad\b/i, 'nagad', 'Nagad'],
+  [/\bpathao\b/i, 'pathao', 'Pathao'],
+  [/\bfoodpanda\b/i, 'foodpanda', 'foodpanda'],
+  [/\baliexpress\b/i, 'aliexpress', 'AliExpress'],
+  [/\bnpm\b/i, 'npm', 'npm'],
+  [/\bdocker\b/i, 'docker', 'Docker'],
+  [/\bcolab\b/i, 'googlecolab', 'Google Colab'],
+  [/\bgoogle translate\b/i, 'googletranslate', 'Google Translate'],
+  [/\bgoogle maps\b/i, 'googlemaps', 'Google Maps'],
+  [/\bgoogle photos\b/i, 'googlephotos', 'Google Photos'],
+  [/\bgoogle\b/i, 'google', 'Google'],
+];
+
+const BROWSER_SUFFIX_RE =
+  /\s+[-–—|]\s+(?:google chrome|chromium|microsoft edge|mozilla firefox|brave|opera gx|opera|vivaldi|arc|tor browser|zen browser|floorp|librewolf|safari|duckduckgo)\s*$/i;
+
+function resolveSlugForName(name: string): string | null {
+  const cleaned = name.replace(/\.exe$/i, '').trim().toLowerCase();
+  if (!cleaned) return null;
+  if (isDeskWellApp(cleaned)) return 'deskwell';
+  const alias = APP_ALIASES[cleaned];
+  if (alias && RAW_SVG_BY_SLUG[alias]) return alias;
+  const slug = cleaned.replace(/[^a-z0-9]+/g, '');
+  if (slug && RAW_SVG_BY_SLUG[slug]) return slug;
+  for (const key of MATCH_KEYS) {
+    if (key.length < 3) continue;
+    if (cleaned.includes(key)) {
+      const target = APP_ALIASES[key];
+      if (target && RAW_SVG_BY_SLUG[target]) return target;
+    }
+  }
+  return null;
+}
+
+function prettySlugLabel(slug: string): string {
+  return slug.replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+
+/**
+ * Extracts bundled offline SVG icons matching websites/apps mentioned inside a
+ * browser window title (e.g. "Q4 Budget — Google Sheets - Google Chrome" ->
+ * [Google Sheets], "DeskWell — Google AI Studio - Google Chrome" ->
+ * [Google AI Studio, DeskWell]). Returns [] when nothing matches our database.
+ */
+export function resolveWindowTitleIcons(
+  appName: string,
+  windowTitle?: string,
+  maxIcons = 2
+): WindowTitleIconMatch[] {
+  if (!windowTitle || !appName) return [];
+  const hostSlug = resolveSlugForName(appName);
+  if (!hostSlug || !BROWSER_SLUGS.has(hostSlug)) return [];
+
+  // Clean notification counts like "(3) " and trailing browser name
+  let cleaned = windowTitle
+    .replace(/^\(\d+\+?\)\s*/, '')
+    .replace(BROWSER_SUFFIX_RE, '')
+    .trim();
+  if (!cleaned) return [];
+
+  const segments = cleaned
+    .split(/\s+(?:[-–—|·•]|::)\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const results: WindowTitleIconMatch[] = [];
+  const seen = new Set<string>([hostSlug]);
+
+  const tryAdd = (slug: string | null, label: string) => {
+    if (!slug || seen.has(slug) || !RAW_SVG_BY_SLUG[slug]) return;
+    if (BROWSER_SLUGS.has(slug) && slug === hostSlug) return;
+    const url = getSvgDataUrl(slug);
+    if (!url) return;
+    seen.add(slug);
+    results.push({ slug, url, label });
+  };
+
+  // Pass 1: exact segment matches from right to left (browsers usually place site name last)
+  for (let i = segments.length - 1; i >= 0 && results.length < maxIcons; i--) {
+    const seg = segments[i];
+    const low = seg.toLowerCase();
+    if (GENERIC_TAB_NOISE.has(low) || low.length < 2) continue;
+
+    if (isDeskWellApp(low)) {
+      tryAdd('deskwell', 'DeskWell');
+      continue;
+    }
+
+    const exactAlias = APP_ALIASES[low];
+    if (exactAlias && RAW_SVG_BY_SLUG[exactAlias]) {
+      // Avoid matching single generic letters unless explicitly mapped
+      if (low.length >= 3 || low === 'x' || low === 'vk') {
+        tryAdd(exactAlias, seg);
+        continue;
+      }
+    }
+
+    const directSlug = low.replace(/[^a-z0-9]+/g, '');
+    if (directSlug.length >= 4 && RAW_SVG_BY_SLUG[directSlug]) {
+      tryAdd(directSlug, seg);
+      continue;
+    }
+
+    // Check high-signal domain/product keywords inside the segment
+    for (const [re, slug, label] of TITLE_DOMAIN_MAP) {
+      if (results.length >= maxIcons) break;
+      if (re.test(seg)) {
+        tryAdd(slug, label);
+      }
+    }
+  }
+
+  // Pass 2: if nothing found via segments, run word-boundary scan over full cleaned title
+  if (results.length === 0) {
+    for (const [re, slug, label] of TITLE_DOMAIN_MAP) {
+      if (results.length >= maxIcons) break;
+      if (re.test(cleaned)) {
+        tryAdd(slug, label);
+      }
+    }
+  }
+
+  // Reorder DeskWell / Google AI Studio cleanly (keep natural site-first display order)
+  return results.map((r) => ({ ...r, label: r.label || prettySlugLabel(r.slug) }));
+}
+
+const NON_GAME_GAMING_SLUGS = new Set([
+  'nvidia',
+  'geforce',
+  'razer',
+  'steelseries',
+  'hyperx',
+  'coolermaster',
+  'alienware',
+  'republicofgamers',
+  'steamdb',
+  'steamworks',
+  'pcgamingwiki',
+  'igdb',
+  'boardgamegeek',
+  'protondb',
+  'youtubegaming',
+  'facebookgaming',
+  'retroachievements',
+  'modrinth',
+  'curseforge',
+  'thunderstore',
+  'vortex',
+  'gamebanana',
+  'gamejolt',
+]);
+
+/**
+ * Returns true if the given app name resolves to a bundled web browser icon.
+ */
+export function isBrowserApp(appName: string): boolean {
+  const slug = resolveSlugForName(appName);
+  return Boolean(slug && BROWSER_SLUGS.has(slug));
+}
+
+/**
+ * Returns true if the given app name resolves to a bundled game icon
+ * (excludes hardware utilities & game wiki/mod tools).
+ */
+export function isBundledGamingApp(appName: string): boolean {
+  const slug = resolveSlugForName(appName);
+  if (!slug || NON_GAME_GAMING_SLUGS.has(slug)) return false;
+  return CATEGORY_BY_SLUG[slug] === 'gaming';
 }

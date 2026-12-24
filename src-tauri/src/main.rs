@@ -14,6 +14,7 @@ struct ActiveAppInfo {
     app_name: String,
     process_name: String,
     window_title: String,
+    exe_path: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -209,8 +210,155 @@ mod win_native {
                 app_name: resolved_name.clone(),
                 process_name: resolved_name,
                 window_title,
+                exe_path: if is_uwp_frame { None } else { Some(exe_path) },
             })
         }
+    }
+
+    pub fn extract_exe_icon(exe_path: &str) -> Option<String> {
+        use std::collections::HashMap;
+        use std::os::windows::process::CommandExt;
+        use std::sync::{Mutex, OnceLock};
+
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        static ICON_CACHE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+
+        let trimmed = exe_path.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let path = Path::new(trimmed);
+        if !path.is_file() {
+            return None;
+        }
+        if !path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("exe"))
+            .unwrap_or(false)
+        {
+            return None;
+        }
+
+        let key = trimmed.to_ascii_lowercase();
+        let cache = ICON_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Ok(guard) = cache.lock() {
+            if let Some(cached) = guard.get(&key) {
+                return cached.clone();
+            }
+        }
+
+        let safe_path = trimmed.replace('\'', "''");
+        let ps_script = format!(
+            "$ErrorActionPreference='Stop'; \
+             Add-Type -AssemblyName System.Drawing; \
+             $p='{p}'; \
+             if (-not [System.IO.File]::Exists($p)) {{ exit 0 }}; \
+             $ico=[System.Drawing.Icon]::ExtractAssociatedIcon($p); \
+             if ($null -eq $ico) {{ exit 0 }}; \
+             try {{ \
+               $bmp=$ico.ToBitmap(); \
+               try {{ \
+                 $ms=New-Object System.IO.MemoryStream; \
+                 try {{ \
+                   $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); \
+                   [Console]::Out.Write('data:image/png;base64,' + [Convert]::ToBase64String($ms.ToArray())); \
+                 }} finally {{ $ms.Dispose() }} \
+               }} finally {{ $bmp.Dispose() }} \
+             }} finally {{ $ico.Dispose() }}",
+            p = safe_path
+        );
+
+        let result = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                &ps_script,
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .ok()
+            .and_then(|out| {
+                if !out.status.success() {
+                    return None;
+                }
+                let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if s.starts_with("data:image/png;base64,") && s.len() > 64 {
+                    Some(s)
+                } else {
+                    None
+                }
+            });
+
+        if let Ok(mut guard) = cache.lock() {
+            if guard.len() >= 256 {
+                guard.clear();
+            }
+            guard.insert(key, result.clone());
+        }
+        result
+    }
+
+    pub fn show_toast_notification(title: &str, body: &str) {
+        use std::os::windows::process::CommandExt;
+
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let t = title.trim().to_string();
+        let b = body.trim().to_string();
+        if t.is_empty() && b.is_empty() {
+            return;
+        }
+
+        // Pass title & body via env vars so Bengali/Unicode/emoji/quotes never break PowerShell parsing
+        let ps_script = "\
+            $ErrorActionPreference='SilentlyContinue'; \
+            $t=[Environment]::GetEnvironmentVariable('DESKWELL_TOAST_TITLE'); \
+            $b=[Environment]::GetEnvironmentVariable('DESKWELL_TOAST_BODY'); \
+            $shown=$false; \
+            try { \
+              [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
+              [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; \
+              $et=[System.Security.SecurityElement]::Escape($t); \
+              $eb=[System.Security.SecurityElement]::Escape($b); \
+              $xml=New-Object Windows.Data.Xml.Dom.XmlDocument; \
+              $xml.LoadXml(\"<toast><visual><binding template='ToastText02'><text id='1'>$et</text><text id='2'>$eb</text></binding></visual></toast>\"); \
+              $toast=[Windows.UI.Notifications.ToastNotification]::new($xml); \
+              [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('com.deskwell.rust').Show($toast); \
+              $shown=$true; \
+            } catch {} \
+            if (-not $shown) { \
+              try { \
+                Add-Type -AssemblyName System.Windows.Forms; \
+                Add-Type -AssemblyName System.Drawing; \
+                $n=New-Object System.Windows.Forms.NotifyIcon; \
+                $n.Icon=[System.Drawing.SystemIcons]::Information; \
+                $n.BalloonTipTitle=$t; \
+                $n.BalloonTipText=$b; \
+                $n.Visible=$true; \
+                $n.ShowBalloonTip(6000); \
+                Start-Sleep -Milliseconds 6500; \
+                $n.Dispose(); \
+              } catch {} \
+            }";
+
+        std::thread::spawn(move || {
+            let _ = std::process::Command::new("powershell.exe")
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    ps_script,
+                ])
+                .env("DESKWELL_TOAST_TITLE", t)
+                .env("DESKWELL_TOAST_BODY", b)
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+        });
     }
 }
 
@@ -226,6 +374,10 @@ mod win_native {
     pub fn active_app() -> Option<ActiveAppInfo> {
         None
     }
+    pub fn extract_exe_icon(_exe_path: &str) -> Option<String> {
+        None
+    }
+    pub fn show_toast_notification(_title: &str, _body: &str) {}
 }
 
 #[tauri::command]
@@ -241,6 +393,14 @@ fn get_uptime() -> u64 {
 #[tauri::command]
 fn get_active_app() -> Option<ActiveAppInfo> {
     win_native::active_app()
+}
+
+#[tauri::command]
+async fn get_exe_icon(exe_path: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || win_native::extract_exe_icon(&exe_path))
+        .await
+        .ok()
+        .flatten()
 }
 
 #[tauri::command]
@@ -444,19 +604,14 @@ fn uninstall_app(app: AppHandle) -> UninstallResult {
 }
 
 #[tauri::command]
-fn show_reminder_window(app: AppHandle) {
-    // Lightweight approach: bring the existing main window above active apps instead of spawning a second WebView2
-    if let Some(win) = app.get_webview_window("main") {
-        let _ = win.unminimize();
-        let _ = win.set_always_on_top(true);
-        let _ = win.show();
-        let _ = win.set_focus();
-        let win_clone = win.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(1200));
-            let _ = win_clone.set_always_on_top(false);
-        });
-    }
+fn show_native_notification(title: String, body: String) {
+    win_native::show_toast_notification(&title, &body);
+}
+
+#[tauri::command]
+fn show_reminder_window(_app: AppHandle) {
+    // Intentionally does NOT unminimize or focus the main DeskWell dashboard window.
+    // Reminders deliver a native Windows notification banner only.
 }
 
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -566,6 +721,7 @@ fn main() {
             get_idle_time,
             get_uptime,
             get_active_app,
+            get_exe_icon,
             get_autostart,
             set_autostart,
             get_app_version,
@@ -576,6 +732,7 @@ fn main() {
             open_backup_file,
             get_uninstall_info,
             uninstall_app,
+            show_native_notification,
             show_reminder_window,
         ])
         .run(tauri::generate_context!())

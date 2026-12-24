@@ -107,10 +107,10 @@ export function StorageLocationControl({
 
   if (!supportsDesktopStorage) {
     return (
-      <div className="rounded-xl border border-teal-200/70 bg-teal-50/70 p-4 dark:border-teal-900/60 dark:bg-teal-950/30">
+      <div className="rounded-xl border border-[#25413E]/20 bg-[#008477]/6 p-4 dark:border-[#25413E] dark:bg-[#0F2120]">
         <div className="flex items-start gap-3">
-          <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-teal-700 dark:text-teal-300" />
-          <p className="text-xs leading-relaxed text-teal-900/90 dark:text-teal-200/90">
+          <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-[#008477] dark:text-[#60E5C6]" />
+          <p className="text-xs leading-relaxed text-slate-700 dark:text-[#A5BFBC]">
             {t.storageWebNote}
           </p>
         </div>
@@ -123,11 +123,11 @@ export function StorageLocationControl({
       <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-900/60">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-            <HardDrive className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+            <HardDrive className="h-3.5 w-3.5 text-[#008477] dark:text-[#60E5C6]" />
             <span>{t.storageCurrentLabel}</span>
           </span>
           <div className="flex items-center gap-2 text-[11px]">
-            <span className="font-medium text-teal-700 dark:text-teal-300">
+            <span className="font-medium text-[#008477] dark:text-[#D5FA42]">
               {info?.isCustom ? t.storageCustomBadge : t.storageDefaultBadge}
             </span>
             {typeof info?.freeBytes === 'number' && info.freeBytes >= 0 && (
@@ -152,7 +152,7 @@ export function StorageLocationControl({
           onClick={() => {
             void handleChoose();
           }}
-          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-teal-700 disabled:opacity-50 dark:bg-teal-500 dark:text-slate-950"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#D5FA42] px-3.5 py-2 text-xs font-semibold text-[#0B1919] transition-colors hover:bg-[#E2FF6A] disabled:opacity-50"
         >
           <FolderOpen className="h-3.5 w-3.5" />
           <span>{t.storageChooseBtn}</span>

@@ -72,76 +72,78 @@ export function downloadWeeklySummaryCard({
   const ctx = canvas.getContext('2d');
   if (!ctx) return Promise.resolve();
 
-  // Soft calm teal background gradient
-  const bg = ctx.createLinearGradient(0, 0, width, height);
-  bg.addColorStop(0, '#0f766e');
-  bg.addColorStop(0.55, '#0d9488');
-  bg.addColorStop(1, '#0284c7');
-  ctx.fillStyle = bg;
+  // Deep Jade Dark background
+  ctx.fillStyle = '#0B1919';
   ctx.fillRect(0, 0, width, height);
 
-  // Decorative soft radial glow
-  const glow = ctx.createRadialGradient(180, 120, 20, 180, 120, 420);
-  glow.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
-  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, width, height);
-
-  const glow2 = ctx.createRadialGradient(1040, 520, 20, 1040, 520, 380);
-  glow2.addColorStop(0, 'rgba(52, 211, 153, 0.25)');
-  glow2.addColorStop(1, 'rgba(52, 211, 153, 0)');
-  ctx.fillStyle = glow2;
-  ctx.fillRect(0, 0, width, height);
-
-  // Main frosted white card container
-  drawRoundedRect(ctx, 48, 48, width - 96, height - 96, 32);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+  // Main Jade Dark surface card container
+  drawRoundedRect(ctx, 48, 48, width - 96, height - 96, 28);
+  ctx.fillStyle = '#142B2A';
   ctx.fill();
+  ctx.strokeStyle = '#25413E';
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
-  // Brand header badge
-  drawRoundedRect(ctx, 96, 92, 48, 48, 14);
-  const logoGrad = ctx.createLinearGradient(96, 92, 144, 140);
-  logoGrad.addColorStop(0, '#14b8a6');
-  logoGrad.addColorStop(1, '#059669');
-  ctx.fillStyle = logoGrad;
-  ctx.fill();
-
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 3.2;
+  // Brand header badge (matches exact DeskWell Jade SVG)
+  const logoX = 96;
+  const logoY = 92;
+  const logoSize = 52;
+  ctx.save();
+  drawRoundedRect(ctx, logoX, logoY, logoSize, logoSize, 12);
+  ctx.clip();
+  ctx.fillStyle = '#008477';
+  ctx.fillRect(logoX, logoY, logoSize, logoSize);
+  const s = logoSize / 100;
+  ctx.translate(logoX, logoY);
+  ctx.scale(s, s);
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 6.5;
   ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   ctx.beginPath();
-  ctx.arc(120, 116, 12, Math.PI * 0.2, Math.PI * 1.9);
+  // Arc center matching M36 23.8418 A31 31 0 1 0 64 23.8418
+  const cy = 23.8418 + Math.sqrt(31 * 31 - 14 * 14);
+  const aStart = Math.atan2(23.8418 - cy, 36 - 50);
+  const aEnd = Math.atan2(23.8418 - cy, 64 - 50);
+  ctx.arc(50, cy, 31, aStart, aEnd, true);
   ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(120, 109);
-  ctx.lineTo(120, 116);
-  ctx.lineTo(125, 119);
+  ctx.moveTo(32, 40);
+  ctx.lineTo(50, 51.5);
+  ctx.lineTo(68, 40);
+  ctx.moveTo(50, 51.5);
+  ctx.lineTo(50, 67);
   ctx.stroke();
+  ctx.fillStyle = '#D5FA42';
+  ctx.beginPath();
+  ctx.arc(50, 20, 6.75, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
   // Brand name & title
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = '#F5FAF9';
   ctx.font = `700 30px ${fontFamily}`;
-  ctx.fillText(isBn ? 'ডেস্কওয়েল' : 'DeskWell', 162, 118);
+  ctx.fillText(isBn ? 'ডেস্কওয়েল' : 'DeskWell', 166, 118);
 
-  ctx.fillStyle = '#64748b';
+  ctx.fillStyle = '#A5BFBC';
   ctx.font = `500 18px ${fontFamily}`;
   ctx.fillText(
     isBn ? 'সাপ্তাহিক সুস্থতা সারাংশ' : 'Weekly Wellness Summary',
-    162,
+    166,
     144
   );
 
-  // Date range pill top right
+  // Date range badge top right
   const rangeText = `${rangeStart} – ${rangeEnd}`;
   ctx.font = `600 18px ${fontFamily}`;
   const rangeWidth = ctx.measureText(rangeText).width;
-  drawRoundedRect(ctx, width - 96 - rangeWidth - 40, 96, rangeWidth + 40, 44, 22);
-  ctx.fillStyle = '#f0fdfa';
+  drawRoundedRect(ctx, width - 96 - rangeWidth - 40, 96, rangeWidth + 40, 44, 12);
+  ctx.fillStyle = '#0B1919';
   ctx.fill();
-  ctx.strokeStyle = '#99f6e4';
+  ctx.strokeStyle = '#25413E';
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  ctx.fillStyle = '#0f766e';
+  ctx.fillStyle = '#60E5C6';
   ctx.fillText(rangeText, width - 96 - rangeWidth - 20, 125);
 
   // 4 KPI Cards
@@ -149,29 +151,25 @@ export function downloadWeeklySummaryCard({
     {
       label: isBn ? 'দৈনিক গড় স্ক্রিন' : 'Avg daily screen',
       value: `${formatDigits(avgActiveHours, lang, bn)}${isBn ? 'ঘ' : 'h'}`,
-      color: '#059669',
-      bg: '#ecfdf5',
+      color: '#60E5C6',
     },
     {
       label: isBn ? 'মোট পানি পান' : 'Total water',
       value: `${formatDigits(totalWater, lang, bn)}`,
       sub: isBn ? 'গ্লাস' : 'glasses',
-      color: '#2563eb',
-      bg: '#eff6ff',
+      color: '#60E5C6',
     },
     {
       label: isBn ? 'মোট উঠে দাঁড়ানো' : 'Stand-ups',
       value: `${formatDigits(totalStands, lang, bn)}`,
       sub: isBn ? 'বার' : 'times',
-      color: '#0d9488',
-      bg: '#f0fdfa',
+      color: '#60E5C6',
     },
     {
       label: isBn ? 'গড় স্বাস্থ্য স্কোর' : 'Avg health score',
       value: `${formatDigits(avgScore, lang, bn)}`,
       sub: '/ 100',
-      color: '#0284c7',
-      bg: '#f0f9ff',
+      color: '#D5FA42',
     },
   ];
 
@@ -184,14 +182,14 @@ export function downloadWeeklySummaryCard({
 
   kpis.forEach((k, i) => {
     const x = startX + i * (cardW + cardGap);
-    drawRoundedRect(ctx, x, cardY, cardW, cardH, 22);
-    ctx.fillStyle = k.bg;
+    drawRoundedRect(ctx, x, cardY, cardW, cardH, 20);
+    ctx.fillStyle = '#0B1919';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.06)';
+    ctx.strokeStyle = i === 3 ? 'rgba(213, 250, 66, 0.35)' : '#25413E';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = '#475569';
+    ctx.fillStyle = '#A5BFBC';
     ctx.font = `600 18px ${fontFamily}`;
     ctx.fillText(k.label, x + 26, cardY + 52);
 
@@ -200,17 +198,17 @@ export function downloadWeeklySummaryCard({
     ctx.fillText(k.value, x + 26, cardY + 132);
 
     if (k.sub) {
-      ctx.fillStyle = '#64748b';
+      ctx.fillStyle = '#A5BFBC';
       ctx.font = `500 20px ${fontFamily}`;
       ctx.fillText(k.sub, x + 26, cardY + 172);
     }
   });
 
   // Footer streak summary strip
-  drawRoundedRect(ctx, 96, 452, totalInnerW, 82, 20);
-  ctx.fillStyle = '#f8fafc';
+  drawRoundedRect(ctx, 96, 452, totalInnerW, 82, 18);
+  ctx.fillStyle = '#0B1919';
   ctx.fill();
-  ctx.strokeStyle = '#e2e8f0';
+  ctx.strokeStyle = '#25413E';
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
@@ -225,7 +223,7 @@ export function downloadWeeklySummaryCard({
     ? `চোখের বিরতি: ${formatDigits(totalEyes, lang, bn)} বার`
     : `Eye breaks: ${formatDigits(totalEyes, lang, bn)}`;
 
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = '#F5FAF9';
   ctx.font = `600 22px ${fontFamily}`;
   ctx.fillText(`💧  ${streakText1}`, 128, 501);
   ctx.fillText(`🧍  ${streakText2}`, 446, 501);

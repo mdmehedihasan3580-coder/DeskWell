@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { AboutModal } from './components/AboutModal';
 import { DashboardPage } from './components/DashboardPage';
 import { Layout } from './components/Layout';
 import { ReminderModal } from './components/ReminderModal';
+import { ShortcutsModal } from './components/ShortcutsModal';
 import { useDeskWell } from './hooks/useDeskWell';
 import type { NavPage } from './types';
 import { TRANSLATIONS } from './utils/i18n';
@@ -38,6 +40,8 @@ function PageFallback() {
 
 export default function App() {
   const [activePage, setActivePage] = useState<NavPage>('dashboard');
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const dw = useDeskWell();
 
   const { settings } = dw.data;
@@ -69,6 +73,15 @@ export default function App() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (!settings.onboardingCompleted || hasOpenOverlay) return;
 
+      if (e.key === '?') {
+        e.preventDefault();
+        setAboutOpen(false);
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      if (aboutOpen || shortcutsOpen) return;
+
       const key = e.key.toLowerCase();
       if (key === 'w') {
         e.preventDefault();
@@ -87,7 +100,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settings.onboardingCompleted, hasOpenOverlay, quickLogWater, quickLogStand, startBreak, togglePause]);
+  }, [settings.onboardingCompleted, hasOpenOverlay, aboutOpen, shortcutsOpen, quickLogWater, quickLogStand, startBreak, togglePause]);
 
   const handleToggleTheme = () => {
     const isDarkNow = document.documentElement.classList.contains('dark');
@@ -129,6 +142,7 @@ export default function App() {
         onToggleQuickDnd={handleToggleQuickDnd}
         onToggleLanguage={(language) => dw.updateSettings({ language })}
         onToggleTheme={handleToggleTheme}
+        onOpenAbout={() => setAboutOpen(true)}
         toasts={dw.toasts}
         onDismissToast={dw.dismissToast}
       >
@@ -160,6 +174,8 @@ export default function App() {
             }}
             onTriggerReminder={dw.triggerReminderNow}
             onNavigate={setActivePage}
+            dailyStatsCount={Object.keys(dw.data.dailyStats).length}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
           />
         )}
 
@@ -195,12 +211,14 @@ export default function App() {
               settings={settings}
               appSessions={dw.data.appSessions ?? []}
               appIcons={dw.data.appIcons ?? {}}
+              customAppIcons={dw.data.customAppIcons ?? {}}
               nowTs={dw.nowTs}
               hasDesktopAppTracker={dw.hasDesktopAppTracker}
               currentActiveApp={dw.currentActiveApp}
               onUpdateSettings={dw.updateSettings}
               onSetAppCategory={dw.setAppCategory}
               onSetAppDailyLimit={dw.setAppDailyLimit}
+              onSetCustomAppIcon={dw.setCustomAppIcon}
               onAddManual={dw.addManualAppSession}
               onDeleteSession={dw.deleteAppSession}
               onClearDay={dw.clearAppSessionsForDate}
@@ -214,7 +232,7 @@ export default function App() {
               dailyStats={dw.data.dailyStats}
               sessions={dw.data.sessions}
               appSessions={dw.data.appSessions ?? []}
-              appIcons={dw.data.appIcons ?? {}}
+              appIcons={{ ...(dw.data.appIcons ?? {}), ...(dw.data.customAppIcons ?? {}) }}
               nowTs={dw.nowTs}
               hasDesktopAppTracker={dw.hasDesktopAppTracker}
               onSetAppDailyLimit={dw.setAppDailyLimit}
@@ -251,6 +269,7 @@ export default function App() {
               getBackupJSON={dw.getBackupJSON}
               onImportJson={dw.importJSON}
               onShowToast={dw.pushToast}
+              onOpenAbout={() => setAboutOpen(true)}
             />
           )}
         </Suspense>
@@ -286,6 +305,18 @@ export default function App() {
           />
         </Suspense>
       )}
+      {/* About DeskWell Popup */}
+      <AboutModal
+        open={aboutOpen}
+        settings={settings}
+        onClose={() => setAboutOpen(false)}
+      />
+      {/* Keyboard Shortcuts Cheat-Sheet Popup */}
+      <ShortcutsModal
+        open={shortcutsOpen}
+        settings={settings}
+        onClose={() => setShortcutsOpen(false)}
+      />
     </>
   );
 }

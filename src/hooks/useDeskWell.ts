@@ -16,6 +16,11 @@ import type {
   SessionType,
   ToastMessage,
 } from '../types';
+import {
+  getBundledAppIconUrl,
+  isBundledGamingApp,
+  isDeskWellApp,
+} from '../app-icons/useAppIcons';
 import { formatFriendlyAppName, getDefaultAppCategory } from '../utils/appNames';
 import { generateDemoData } from '../utils/demoData';
 import { calculateHealthScore } from '../utils/health';
@@ -264,6 +269,7 @@ export function useDeskWell() {
     ts: number;
   } | null>(null);
   const notifiedAppLimitsRef = useRef<Set<string>>(new Set());
+  const iconExtractAttemptedRef = useRef<Set<string>>(new Set());
   const latestDataRef = useRef<DeskWellData>(data);
   const dataDirtyRef = useRef<boolean>(false);
   const saveTimerRef = useRef<number | null>(null);
@@ -564,10 +570,14 @@ export function useDeskWell() {
             next.settings.workingHours.start,
             next.settings.workingHours.end
           );
+        const gamingQuiet =
+          Boolean(next.settings.quietDuringGaming) &&
+          Boolean(lastAppPollRef.current?.appName && isBundledGamingApp(lastAppPollRef.current.appName));
         const canFire =
           next.settings.onboardingCompleted &&
           !next.settings.isPaused &&
           !next.settings.dnd.enabled &&
+          !gamingQuiet &&
           !isIdleRef.current &&
           !activeBreakRef.current &&
           inWorkingHours;
@@ -667,7 +677,7 @@ export function useDeskWell() {
     };
   }, []);
 
-  // Real active-app tracking loop (Desktop Electron only, 100% offline local storage)
+  // Real active-app tracking loop (Desktop Electron & Rust, 100% offline local storage)
   const trackAppUsageEnabled = data.settings.trackAppUsage !== false;
   const trackWindowTitlesEnabled = data.settings.trackWindowTitles !== false;
   useEffect(() => {
@@ -698,6 +708,42 @@ export function useDeskWell() {
         const processName = info.processName || info.appName;
         const windowTitle = trackWindowTitlesEnabled ? (info.windowTitle || '').trim() : '';
         const iconDataUrl = info.iconDataUrl;
+
+        // If no bundled SVG exists and no OS icon is cached yet (e.g. Rust mode for Steam games / custom EXEs),
+        // extract the real executable icon once in the background and cache it persistently.
+        const getExeIcon = window.deskwellDesktop?.getExeIcon;
+        if (
+          !iconDataUrl &&
+          info.exePath &&
+          typeof getExeIcon === 'function' &&
+          !isDeskWellApp(appName) &&
+          !getBundledAppIconUrl(appName) &&
+          !latestDataRef.current.appIcons?.[appName]
+        ) {
+          const exeKey = info.exePath.toLowerCase();
+          if (!iconExtractAttemptedRef.current.has(exeKey)) {
+            iconExtractAttemptedRef.current.add(exeKey);
+            void getExeIcon(info.exePath)
+              .then((extracted) => {
+                if (cancelled || !extracted) return;
+                setData((prev) =>
+                  prev.appIcons?.[appName] === extracted
+                    ? prev
+                    : {
+                        ...prev,
+                        appIcons: capAppIconsRecord(
+                          { ...(prev.appIcons ?? {}), [appName]: extracted },
+                          MAX_STORED_APP_ICONS
+                        ),
+                      }
+                );
+                setCurrentActiveApp((cur) =>
+                  cur && cur.appName === appName ? { ...cur, iconDataUrl: extracted } : cur
+                );
+              })
+              .catch(() => {});
+          }
+        }
 
         const prevPoll = lastAppPollRef.current;
         if (prevPoll && now > prevPoll.ts && now - prevPoll.ts <= APP_POLL_GAP_MS) {
@@ -1409,6 +1455,23 @@ export function useDeskWell() {
     });
   }, []);
 
+  const setCustomAppIcon = useCallback((appName: string, dataUrl: string | null) => {
+    const cleanName = appName.trim();
+    if (!cleanName) return;
+    setData((prev) => {
+      const nextMap = { ...(prev.customAppIcons ?? {}) };
+      if (!dataUrl) {
+        delete nextMap[cleanName];
+      } else {
+        nextMap[cleanName] = dataUrl;
+      }
+      return {
+        ...prev,
+        customAppIcons: Object.keys(nextMap).length > 0 ? nextMap : undefined,
+      };
+    });
+  }, []);
+
   const addSessionTag = useCallback(
     (input: { date: string; startTs: number; endTs: number; label: string }) => {
       const label = input.label.trim().slice(0, 80);
@@ -1594,6 +1657,7 @@ export function useDeskWell() {
     clearAppSessionsForDate,
     setAppCategory,
     setAppDailyLimit,
+    setCustomAppIcon,
     addSessionTag,
     deleteSessionTag,
     loadDemoData,

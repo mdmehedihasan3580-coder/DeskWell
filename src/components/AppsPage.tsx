@@ -1,19 +1,30 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Download,
   Eye,
   EyeOff,
   FileText,
+  Globe,
+  Grid2x2,
+  ImagePlus,
   Laptop,
   Pause,
   Play,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  BUNDLED_ICON_COUNT,
+  isBrowserApp,
+  resolveWindowTitleIcons,
+} from '../app-icons/useAppIcons';
 import type { AppCategory, AppSettings, AppUsageSession } from '../types';
 import {
   APP_CATEGORY_LIST,
@@ -25,6 +36,7 @@ import {
 import { interpolate, TRANSLATIONS } from '../utils/i18n';
 import { exportAppsReportCsv, exportAppsReportHtml, type AppsReportRow } from '../utils/reports';
 import { AppIcon } from './AppIcon';
+import { IconGalleryModal } from './IconGalleryModal';
 import {
   formatClockTimeWithSeconds,
   formatDigits,
@@ -48,12 +60,14 @@ interface AppsPageProps {
   settings: AppSettings;
   appSessions: AppUsageSession[];
   appIcons?: Record<string, string>;
+  customAppIcons?: Record<string, string>;
   nowTs: number;
   hasDesktopAppTracker: boolean;
   currentActiveApp: CurrentActiveApp | null;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onSetAppCategory: (appName: string, category: AppCategory) => void;
   onSetAppDailyLimit: (appName: string, minutes: number | null) => void;
+  onSetCustomAppIcon?: (appName: string, dataUrl: string | null) => void;
   onAddManual: (input: {
     appName: string;
     windowTitle?: string;
@@ -84,12 +98,14 @@ export function AppsPage({
   settings,
   appSessions,
   appIcons = {},
+  customAppIcons = {},
   nowTs,
   hasDesktopAppTracker,
   currentActiveApp,
   onUpdateSettings,
   onSetAppCategory,
   onSetAppDailyLimit,
+  onSetCustomAppIcon,
   onAddManual,
   onDeleteSession,
   onClearDay,
@@ -106,6 +122,13 @@ export function AppsPage({
   const [sortMode, setSortMode] = useState<SortMode>('newest');
   const [hoveredStrip, setHoveredStrip] = useState<AppUsageSession | null>(null);
   const [confirmClearDay, setConfirmClearDay] = useState(false);
+  const [showIconGallery, setShowIconGallery] = useState(false);
+  const [showAllBreakdown, setShowAllBreakdown] = useState(false);
+  const [showAllChart, setShowAllChart] = useState(false);
+  const [breakdownSearch, setBreakdownSearch] = useState('');
+  const [breakdownCategory, setBreakdownCategory] = useState<'all' | AppCategory>('all');
+  const iconFileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadTargetAppRef = useRef<string | null>(null);
 
   // Manual entry drawer state
   const [showManualForm, setShowManualForm] = useState(false);
@@ -119,9 +142,61 @@ export function AppsPage({
   const titlesEnabled = settings.trackWindowTitles !== false;
   const dayStart = getDayStartTs(selectedDate);
 
+  const openIconUpload = (appName: string) => {
+    uploadTargetAppRef.current = appName;
+    if (iconFileInputRef.current) {
+      iconFileInputRef.current.value = '';
+      iconFileInputRef.current.click();
+    }
+  };
+
+  const handleIconFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetApp = uploadTargetAppRef.current;
+    uploadTargetAppRef.current = null;
+    if (!file || !targetApp || !onSetCustomAppIcon) return;
+
+    const isSvg = file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg');
+    if (isSvg) {
+      if (file.size > 64 * 1024) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          onSetCustomAppIcon(targetApp, reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') return;
+      const img = new Image();
+      img.onload = () => {
+        const maxSize = 128;
+        const scale = Math.min(1, maxSize / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round((img.width || maxSize) * scale));
+        const h = Math.max(1, Math.round((img.height || maxSize) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, w, h);
+        onSetCustomAppIcon(targetApp, canvas.toDataURL('image/png'));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleChangeDate = (nextDate: string) => {
     setSelectedDate(nextDate);
     setSelectedAppFilter(null);
+    setBreakdownCategory('all');
+    setShowAllBreakdown(false);
+    setShowAllChart(false);
     setHoveredStrip(null);
     setConfirmClearDay(false);
   };
@@ -253,8 +328,20 @@ export function AppsPage({
     return best;
   }, [daySessions]);
 
+  const filteredSummaries = useMemo(() => {
+    const q = breakdownSearch.trim().toLowerCase();
+    return summaries.filter((item) => {
+      if (breakdownCategory !== 'all') {
+        const cat = getAppCategory(item.appName, settings.appCategories);
+        if (cat !== breakdownCategory) return false;
+      }
+      if (q && !item.appName.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [summaries, breakdownSearch, breakdownCategory, settings.appCategories]);
+
   const chartData = useMemo(() => {
-    const items = summaries.slice(0, 8);
+    const items = showAllChart ? summaries : summaries.slice(0, 5);
     const maxSec = items.reduce((max, item) => Math.max(max, item.totalSec), 0);
     return items.map((item) => ({
       name: item.appName,
@@ -262,7 +349,43 @@ export function AppsPage({
       color: item.color,
       pct: maxSec > 0 ? (item.totalSec / maxSec) * 100 : 0,
     }));
-  }, [summaries]);
+  }, [summaries, showAllChart]);
+
+  const siteBreakdown = useMemo(() => {
+    if (!titlesEnabled) return [];
+    const targetBrowser =
+      selectedAppFilter && isBrowserApp(selectedAppFilter) ? selectedAppFilter : null;
+    const map = new Map<
+      string,
+      { slug: string; label: string; url: string; totalSec: number; count: number }
+    >();
+    for (const s of daySessions) {
+      if (targetBrowser ? s.appName !== targetBrowser : !isBrowserApp(s.appName)) continue;
+      if (!s.windowTitle) continue;
+      const [match] = resolveWindowTitleIcons(s.appName, s.windowTitle, 1);
+      if (!match) continue;
+      const durSec = Math.max(0, (s.endTs - s.startTs) / 1000);
+      const existing = map.get(match.slug);
+      if (existing) {
+        existing.totalSec += durSec;
+        existing.count += 1;
+      } else {
+        map.set(match.slug, {
+          slug: match.slug,
+          label: match.label,
+          url: match.url,
+          totalSec: durSec,
+          count: 1,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.totalSec - a.totalSec);
+  }, [daySessions, selectedAppFilter, titlesEnabled]);
+
+  const siteBreakdownTotalSec = useMemo(
+    () => siteBreakdown.reduce((sum, s) => sum + s.totalSec, 0),
+    [siteBreakdown]
+  );
 
   const filteredSessions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -366,6 +489,15 @@ export function AppsPage({
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={() => setShowIconGallery(true)}
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Grid2x2 className="h-3.5 w-3.5" />
+            <span>{lang === 'bn' ? `আইকন (${BUNDLED_ICON_COUNT})` : `Icons (${BUNDLED_ICON_COUNT})`}</span>
+          </button>
+
           {daySessions.length > 0 && (
             <>
               <button
@@ -415,6 +547,7 @@ export function AppsPage({
                 <AppIcon
                   appName={currentActiveApp.appName}
                   iconDataUrl={currentActiveApp.iconDataUrl ?? appIcons[currentActiveApp.appName]}
+                  customIconDataUrl={customAppIcons[currentActiveApp.appName]}
                   size="sm"
                 />
                 <div className="min-w-0">
@@ -603,6 +736,7 @@ export function AppsPage({
               <AppIcon
                 appName={topApp.appName}
                 iconDataUrl={appIcons[topApp.appName]}
+                customIconDataUrl={customAppIcons[topApp.appName]}
                 size="sm"
               />
             )}
@@ -781,16 +915,16 @@ export function AppsPage({
           {/* Breakdown List + Horizontal Bar Chart */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             {/* Per-app detailed summary list */}
-            <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 lg:col-span-7">
+            <section className="surface-card min-w-0 rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-[#25413E] dark:bg-[#142B2A] lg:col-span-7">
               <div className="mb-4 flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-[#F5FAF9]">
                   {t.breakdownTitle}
                 </h2>
                 {selectedAppFilter && (
                   <button
                     type="button"
                     onClick={() => setSelectedAppFilter(null)}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50 dark:text-teal-300 dark:hover:bg-teal-950/40"
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#008477] hover:bg-[#008477]/10 dark:text-[#60E5C6] dark:hover:bg-[#193533]"
                   >
                     <X className="h-3 w-3" />
                     <span>{t.clearFilter}</span>
@@ -798,8 +932,80 @@ export function AppsPage({
                 )}
               </div>
 
-              <div className="space-y-2.5">
-                {summaries.map((item) => {
+              {/* Search & Category Filter */}
+              <div className="mb-3.5 space-y-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-[#A5BFBC]" />
+                  <input
+                    type="text"
+                    value={breakdownSearch}
+                    onChange={(e) => {
+                      setBreakdownSearch(e.target.value);
+                      setShowAllBreakdown(false);
+                    }}
+                    placeholder={lang === 'bn' ? 'অ্যাপের নাম খুঁজুন...' : 'Search apps...'}
+                    className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#008477] focus:outline-none dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#F5FAF9] dark:placeholder:text-[#A5BFBC]/60 dark:focus:border-[#D5FA42]"
+                  />
+                  {breakdownSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setBreakdownSearch('')}
+                      aria-label={t.clearFilter}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-[#F5FAF9]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBreakdownCategory('all');
+                      setShowAllBreakdown(false);
+                    }}
+                    className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      breakdownCategory === 'all'
+                        ? 'bg-[#D5FA42] text-[#0B1919]'
+                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#A5BFBC] dark:hover:bg-[#193533]'
+                    }`}
+                  >
+                    {lang === 'bn' ? 'সব' : 'All'} ({formatDigits(summaries.length, lang, bn)})
+                  </button>
+                  {APP_CATEGORY_LIST.filter((cat) => categoryStats.totals[cat] > 0).map((cat) => {
+                    const active = breakdownCategory === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setBreakdownCategory(cat);
+                          setShowAllBreakdown(false);
+                        }}
+                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          active
+                            ? 'bg-[#D5FA42] text-[#0B1919]'
+                            : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#A5BFBC] dark:hover:bg-[#193533]'
+                        }`}
+                      >
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: active ? '#0B1919' : CATEGORY_COLORS[cat] }}
+                        />
+                        <span>{t.categories[cat]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {filteredSummaries.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-500 dark:text-[#A5BFBC]">
+                  {lang === 'bn' ? 'মিলে যায় এমন কোনো অ্যাপ পাওয়া যায়নি।' : 'No matching apps found.'}
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {(showAllBreakdown ? filteredSummaries : filteredSummaries.slice(0, 5)).map((item) => {
                   const pct = totalSec > 0 ? Math.round((item.totalSec / totalSec) * 100) : 0;
                   const barPct =
                     topApp && topApp.totalSec > 0
@@ -841,8 +1047,8 @@ export function AppsPage({
                         overLimit
                           ? 'border-amber-400/80 bg-amber-50/50 dark:border-amber-500/60 dark:bg-amber-950/20'
                           : active
-                            ? 'border-teal-500/70 bg-teal-50/60 dark:border-teal-400/50 dark:bg-teal-950/30'
-                            : 'border-slate-100 bg-slate-50/50 hover:border-slate-200 hover:bg-slate-50 dark:border-slate-800/80 dark:bg-slate-900/35 dark:hover:bg-slate-900/70'
+                            ? 'border-[#008477]/60 bg-[#008477]/10 dark:border-[#60E5C6]/50 dark:bg-[#193533]'
+                            : 'border-slate-100 bg-slate-50/50 hover:border-slate-200 hover:bg-slate-50 dark:border-[#25413E] dark:bg-[#0F2120]/70 dark:hover:bg-[#193533]/80'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -850,6 +1056,7 @@ export function AppsPage({
                           <AppIcon
                             appName={item.appName}
                             iconDataUrl={appIcons[item.appName]}
+                            customIconDataUrl={customAppIcons[item.appName]}
                             size="md"
                           />
                           <div className="min-w-0">
@@ -893,7 +1100,9 @@ export function AppsPage({
                               ? '#D97706'
                               : nearLimit
                                 ? '#F59E0B'
-                                : item.color,
+                                : hasLimit
+                                  ? '#D5FA42'
+                                  : item.color,
                           }}
                           className="h-full rounded-full transition-all duration-300"
                         />
@@ -991,18 +1200,83 @@ export function AppsPage({
                               </span>
                             </>
                           )}
+                          {onSetCustomAppIcon && (
+                            <span className="ml-0.5 inline-flex items-center gap-0.5 border-l border-slate-200 pl-1.5 dark:border-slate-700/80">
+                              <button
+                                type="button"
+                                onClick={() => openIconUpload(item.appName)}
+                                title={
+                                  lang === 'bn'
+                                    ? 'কাস্টম আইকন আপলোড করুন'
+                                    : 'Upload custom icon'
+                                }
+                                aria-label={
+                                  lang === 'bn'
+                                    ? `${item.appName} কাস্টম আইকন আপলোড করুন`
+                                    : `Upload custom icon for ${item.appName}`
+                                }
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-200/80 hover:text-teal-700 dark:hover:bg-slate-800 dark:hover:text-teal-300"
+                              >
+                                <ImagePlus className="h-3.5 w-3.5" />
+                              </button>
+                              {customAppIcons[item.appName] && (
+                                <button
+                                  type="button"
+                                  onClick={() => onSetCustomAppIcon(item.appName, null)}
+                                  title={
+                                    lang === 'bn'
+                                      ? 'ডিফল্ট আইকনে ফিরে যান'
+                                      : 'Reset to default icon'
+                                  }
+                                  aria-label={
+                                    lang === 'bn'
+                                      ? `${item.appName} ডিফল্ট আইকনে ফিরে যান`
+                                      : `Reset icon for ${item.appName}`
+                                  }
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-amber-600 transition-colors hover:bg-amber-100/80 dark:text-amber-400 dark:hover:bg-amber-950/60"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                </button>
+                              )}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
                   );
                 })}
-              </div>
+                </div>
+              )}
+
+              {filteredSummaries.length > 5 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllBreakdown((prev) => !prev)}
+                  className="mt-3.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-[#0B1919] transition-colors hover:bg-slate-100 dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#D5FA42] dark:hover:bg-[#193533]"
+                >
+                  {showAllBreakdown ? (
+                    <>
+                      <span>{lang === 'bn' ? 'কম দেখুন' : 'Show less'}</span>
+                      <ChevronUp className="h-4 w-4 shrink-0" />
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        {lang === 'bn'
+                          ? `আরও দেখুন (${formatDigits(filteredSummaries.length - 5, lang, bn)})`
+                          : `See more (${formatDigits(filteredSummaries.length - 5, lang, bn)})`}
+                      </span>
+                      <ChevronDown className="h-4 w-4 shrink-0" />
+                    </>
+                  )}
+                </button>
+              )}
             </section>
 
             {/* Top Apps Comparison (deterministic horizontal bars) */}
-            <section className="surface-card flex flex-col rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95 lg:col-span-5">
+            <section className="surface-card flex min-w-0 flex-col rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-[#25413E] dark:bg-[#142B2A] lg:col-span-5">
               <div className="mb-4 flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-[#F5FAF9]">
                   {t.chartTitle}
                 </h2>
                 {chartData.length > 0 && (
@@ -1028,8 +1302,8 @@ export function AppsPage({
                       title={`${entry.name} — ${formatDurationPrecise(entry.totalSec, lang, bn)} (${formatDigits(sharePct, lang, bn)}%)`}
                       className={`group w-full rounded-xl px-2 py-1.5 text-left transition-colors ${
                         isSelected
-                          ? 'bg-teal-50/90 ring-1 ring-teal-300/80 dark:bg-teal-950/35 dark:ring-teal-800/70'
-                          : 'hover:bg-slate-50/90 dark:hover:bg-slate-900/60'
+                          ? 'bg-[#008477]/10 ring-1 ring-[#008477]/40 dark:bg-[#193533] dark:ring-[#60E5C6]/45'
+                          : 'hover:bg-slate-50/90 dark:hover:bg-[#0F2120]'
                       }`}
                     >
                       <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -1064,8 +1338,106 @@ export function AppsPage({
                   );
                 })}
               </div>
+              {summaries.length > 5 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllChart((prev) => !prev)}
+                  className="mt-3.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-[#0B1919] transition-colors hover:bg-slate-100 dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#D5FA42] dark:hover:bg-[#193533]"
+                >
+                  {showAllChart ? (
+                    <>
+                      <span>{lang === 'bn' ? 'কম দেখুন' : 'Show less'}</span>
+                      <ChevronUp className="h-4 w-4 shrink-0" />
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        {lang === 'bn'
+                          ? `আরও দেখুন (${formatDigits(summaries.length - 5, lang, bn)})`
+                          : `See more (${formatDigits(summaries.length - 5, lang, bn)})`}
+                      </span>
+                      <ChevronDown className="h-4 w-4 shrink-0" />
+                    </>
+                  )}
+                </button>
+              )}
             </section>
           </div>
+
+          {/* Browser Site Breakdown (shown when window titles are ON and bundled site icons match) */}
+          {titlesEnabled && siteBreakdown.length > 0 && (
+            <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-5 dark:border-slate-800/80 dark:bg-[#111A18]/95">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Globe className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {lang === 'bn'
+                      ? selectedAppFilter && isBrowserApp(selectedAppFilter)
+                        ? `${selectedAppFilter} — ওয়েবসাইট বিবরণ`
+                        : 'ব্রাউজারের ওয়েবসাইট বিবরণ'
+                      : selectedAppFilter && isBrowserApp(selectedAppFilter)
+                        ? `${selectedAppFilter} — Site Breakdown`
+                        : 'Browser Site Breakdown'}
+                  </h2>
+                </div>
+                <span className="font-mono-num text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  {formatDurationShort(siteBreakdownTotalSec, lang, bn)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {siteBreakdown.map((site) => {
+                  const maxSec = siteBreakdown[0]?.totalSec || 1;
+                  const barPct = Math.max(4, Math.round((site.totalSec / maxSec) * 100));
+                  const isFiltered =
+                    searchQuery.trim().toLowerCase() === site.label.toLowerCase();
+                  return (
+                    <button
+                      key={site.slug}
+                      type="button"
+                      onClick={() =>
+                        setSearchQuery((cur) =>
+                          cur.trim().toLowerCase() === site.label.toLowerCase()
+                            ? ''
+                            : site.label
+                        )
+                      }
+                      className={`flex flex-col gap-2 rounded-xl border p-3 text-left transition-all ${
+                        isFiltered
+                          ? 'border-teal-500/70 bg-teal-50/70 dark:border-teal-400/50 dark:bg-teal-950/35'
+                          : 'border-slate-100 bg-slate-50/60 hover:border-slate-200 hover:bg-slate-50 dark:border-slate-800/80 dark:bg-slate-900/35 dark:hover:bg-slate-900/70'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md">
+                            <img
+                              src={site.url}
+                              alt=""
+                              className="h-full w-full rounded-[inherit] object-contain"
+                              draggable={false}
+                            />
+                          </span>
+                          <span className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
+                            {site.label}
+                          </span>
+                        </div>
+                        <span className="font-mono-num shrink-0 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                          {formatDurationShort(site.totalSec, lang, bn)}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/75 dark:bg-slate-800">
+                        <div
+                          style={{ width: `${barPct}%` }}
+                          className="h-full rounded-full bg-teal-500 transition-[width] duration-300 dark:bg-teal-400"
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* Detailed Session Log Table */}
           <section className="surface-card overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 dark:border-slate-800/80 dark:bg-[#111A18]/95">
@@ -1156,45 +1528,73 @@ export function AppsPage({
 
             {/* Mobile stacked session cards (zero horizontal scroll) */}
             <div className="divide-y divide-slate-100 dark:divide-slate-800/80 sm:hidden">
-              {filteredSessions.map((s) => (
-                <div key={s.id} className="flex items-start justify-between gap-3 px-4 py-3">
-                  <div className="flex min-w-0 items-start gap-2.5">
-                    <AppIcon
-                      appName={s.appName}
-                      iconDataUrl={appIcons[s.appName]}
-                      size="sm"
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-                        {s.appName}
-                      </p>
-                      {titlesEnabled && s.windowTitle && (
-                        <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                          {s.windowTitle}
+              {filteredSessions.map((s) => {
+                const subIcons = titlesEnabled
+                  ? resolveWindowTitleIcons(s.appName, s.windowTitle)
+                  : [];
+                return (
+                  <div key={s.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <div className="inline-flex shrink-0 items-center gap-1 pt-0.5">
+                        <AppIcon
+                          appName={s.appName}
+                          iconDataUrl={appIcons[s.appName]}
+                          customIconDataUrl={customAppIcons[s.appName]}
+                          size="sm"
+                        />
+                        {subIcons.map((sub) => (
+                          <span
+                            key={sub.slug}
+                            className="inline-flex items-center gap-1"
+                            title={sub.label}
+                          >
+                            <Plus
+                              className="h-2.5 w-2.5 text-slate-400 dark:text-slate-500"
+                              aria-hidden="true"
+                            />
+                            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md">
+                              <img
+                                src={sub.url}
+                                alt={sub.label}
+                                className="h-full w-full rounded-[inherit] object-contain"
+                                draggable={false}
+                              />
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {s.appName}
                         </p>
-                      )}
-                      <p className="font-mono-num mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        {formatClockTimeWithSeconds(s.startTs, lang, bn)} –{' '}
-                        {formatClockTimeWithSeconds(s.endTs, lang, bn)}
-                      </p>
+                        {titlesEnabled && s.windowTitle && (
+                          <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            {s.windowTitle}
+                          </p>
+                        )}
+                        <p className="font-mono-num mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          {formatClockTimeWithSeconds(s.startTs, lang, bn)} –{' '}
+                          {formatClockTimeWithSeconds(s.endTs, lang, bn)}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="font-mono-num text-xs font-semibold text-slate-800 dark:text-slate-100">
+                        {formatDurationPrecise((s.endTs - s.startTs) / 1000, lang, bn)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteSession(s.id)}
+                        aria-label={t.deleteSession}
+                        title={t.deleteSession}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="font-mono-num text-xs font-semibold text-slate-800 dark:text-slate-100">
-                      {formatDurationPrecise((s.endTs - s.startTs) / 1000, lang, bn)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteSession(s.id)}
-                      aria-label={t.deleteSession}
-                      title={t.deleteSession}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Desktop / tablet full data table */}
@@ -1210,30 +1610,57 @@ export function AppsPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {filteredSessions.map((s) => (
-                    <tr
-                      key={s.id}
-                      className="group transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-900/40"
-                    >
-                      <td className="px-5 py-2.5">
-                        <div className="flex items-center gap-2.5">
-                          <AppIcon
-                            appName={s.appName}
-                            iconDataUrl={appIcons[s.appName]}
-                            size="sm"
-                          />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-                              {s.appName}
-                            </p>
-                            {titlesEnabled && s.windowTitle && (
-                              <p className="max-w-[300px] truncate text-[11px] text-slate-500 dark:text-slate-400 sm:max-w-[420px]">
-                                {s.windowTitle}
+                  {filteredSessions.map((s) => {
+                    const subIcons = titlesEnabled
+                      ? resolveWindowTitleIcons(s.appName, s.windowTitle)
+                      : [];
+                    return (
+                      <tr
+                        key={s.id}
+                        className="group transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-900/40"
+                      >
+                        <td className="px-5 py-2.5">
+                          <div className="flex items-center gap-2.5">
+                            <div className="inline-flex shrink-0 items-center gap-1">
+                              <AppIcon
+                                appName={s.appName}
+                                iconDataUrl={appIcons[s.appName]}
+                                customIconDataUrl={customAppIcons[s.appName]}
+                                size="sm"
+                              />
+                              {subIcons.map((sub) => (
+                                <span
+                                  key={sub.slug}
+                                  className="inline-flex items-center gap-1"
+                                  title={sub.label}
+                                >
+                                  <Plus
+                                    className="h-2.5 w-2.5 text-slate-400 dark:text-slate-500"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md">
+                                    <img
+                                      src={sub.url}
+                                      alt={sub.label}
+                                      className="h-full w-full rounded-[inherit] object-contain"
+                                      draggable={false}
+                                    />
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                                {s.appName}
                               </p>
-                            )}
+                              {titlesEnabled && s.windowTitle && (
+                                <p className="max-w-[300px] truncate text-[11px] text-slate-500 dark:text-slate-400 sm:max-w-[420px]">
+                                  {s.windowTitle}
+                                </p>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      </td>
+                        </td>
                       <td className="font-mono-num whitespace-nowrap px-5 py-2.5 text-xs text-slate-700 dark:text-slate-200">
                         {formatClockTimeWithSeconds(s.startTs, lang, bn)}
                       </td>
@@ -1254,14 +1681,32 @@ export function AppsPage({
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </td>
-                    </tr>
-                  ))}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </section>
         </>
       )}
+
+      <input
+        ref={iconFileInputRef}
+        type="file"
+        accept="image/svg+xml,image/png,image/jpeg,image/webp"
+        className="hidden"
+        onChange={handleIconFileChange}
+        aria-hidden="true"
+        tabIndex={-1}
+      />
+
+      <IconGalleryModal
+        open={showIconGallery}
+        lang={lang}
+        initialDark={settings.theme !== 'light'}
+        onClose={() => setShowIconGallery(false)}
+      />
     </div>
   );
 }

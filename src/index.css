@@ -2,17 +2,77 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --color-jade-brand: #008477;
+  --color-jade-signal: #d5fa42;
+  --color-jade-bg: #0b1919;
+  --color-jade-surface: #142b2a;
+  --color-jade-surface-hover: #193533;
+  --color-jade-surface-inset: #0f2120;
+  --color-jade-action: #60e5c6;
+  --color-jade-action-hover: #7cecd2;
+  --color-jade-text: #f5faf9;
+  --color-jade-muted: #a5bfbc;
+  --color-jade-border: #25413e;
+  --color-jade-btn-text: #0b1919;
+}
+
 @layer base {
   :root {
     --font-sans-en: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     --font-sans-bn: "Hind Siliguri", "Inter", system-ui, sans-serif;
     --font-mono-num: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+    /* Centralized DeskWell Jade Theme Tokens (Light fallback) */
+    --dw-brand: #008477;
+    --dw-signal: #9dc211;
+    --dw-bg: #f3f7f6;
+    --dw-surface: #ffffff;
+    --dw-surface-hover: #edf4f2;
+    --dw-surface-inset: #eef4f3;
+    --dw-action: #008477;
+    --dw-action-hover: #006f64;
+    --dw-text: #0b1919;
+    --dw-text-secondary: #4c6663;
+    --dw-border: #d5e2df;
+    --dw-btn-text: #ffffff;
+    --dw-chart-bar: #008477;
+    --dw-chart-bar-muted: #c9dfdc;
+    --dw-chart-latest: #9dc211;
+    --dw-switch-on: #d5fa42;
+    --dw-water: #0284c7;
+    --dw-water-fill: #0ea5e9;
+  }
+
+  .dark,
+  html.dark {
+    /* Centralized DeskWell Jade Dark Theme Tokens */
+    --dw-brand: #008477;
+    --dw-signal: #d5fa42;
+    --dw-bg: #0b1919;
+    --dw-surface: #142b2a;
+    --dw-surface-hover: #193533;
+    --dw-surface-inset: #0f2120;
+    --dw-action: #60e5c6;
+    --dw-action-hover: #7cecd2;
+    --dw-text: #f5faf9;
+    --dw-text-secondary: #a5bfbc;
+    --dw-border: #25413e;
+    --dw-btn-text: #0b1919;
+    --dw-chart-bar: #60e5c6;
+    --dw-chart-bar-muted: #21403d;
+    --dw-chart-latest: #d5fa42;
+    --dw-switch-on: #d5fa42;
+    --dw-water: #38bdf8;
+    --dw-water-fill: #38bdf8;
   }
 
   html {
     font-family: var(--font-sans-en);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    background-color: var(--dw-bg);
+    color: var(--dw-text);
   }
 
   html[data-lang="bn"] {
@@ -23,48 +83,27 @@
     margin: 0;
     min-height: 100vh;
     overflow-x: hidden;
-    background-color: #f3f7f6;
-    background-image:
-      radial-gradient(64rem 38rem at 8% -8%, rgba(20, 184, 166, 0.11), transparent 62%),
-      radial-gradient(52rem 32rem at 96% 2%, rgba(56, 189, 248, 0.1), transparent 60%);
-    background-attachment: fixed;
+    background-color: var(--dw-bg);
+    color: var(--dw-text);
   }
 
+  /* Preserve clean, solid deep dark teal backdrop across all times of day */
   .dark body,
-  html.dark body {
-    background-color: #090f0e;
-    background-image:
-      radial-gradient(64rem 38rem at 10% -10%, rgba(20, 184, 166, 0.13), transparent 62%),
-      radial-gradient(52rem 32rem at 95% 4%, rgba(59, 130, 246, 0.1), transparent 58%);
-  }
-
-  /* Time-of-day ambient tints (morning / afternoon / evening) */
-  html[data-period="morning"] body {
-    background-color: #f3f9f6;
-    background-image:
-      radial-gradient(64rem 38rem at 8% -8%, rgba(52, 211, 153, 0.13), transparent 62%),
-      radial-gradient(52rem 32rem at 96% 2%, rgba(56, 189, 248, 0.12), transparent 60%);
-  }
-
-  html.dark[data-period="morning"] body {
-    background-color: #08100e;
-    background-image:
-      radial-gradient(64rem 38rem at 10% -10%, rgba(52, 211, 153, 0.14), transparent 62%),
-      radial-gradient(52rem 32rem at 95% 4%, rgba(56, 189, 248, 0.11), transparent 58%);
-  }
-
-  html[data-period="evening"] body {
-    background-color: #f5f6f4;
-    background-image:
-      radial-gradient(64rem 38rem at 8% -8%, rgba(245, 158, 11, 0.08), transparent 62%),
-      radial-gradient(52rem 32rem at 96% 2%, rgba(20, 184, 166, 0.1), transparent 60%);
-  }
-
+  html.dark body,
+  html.dark[data-period="morning"] body,
+  html.dark[data-period="afternoon"] body,
   html.dark[data-period="evening"] body {
-    background-color: #0a0e0e;
-    background-image:
-      radial-gradient(64rem 38rem at 10% -10%, rgba(217, 119, 6, 0.09), transparent 62%),
-      radial-gradient(52rem 32rem at 95% 4%, rgba(13, 148, 136, 0.12), transparent 58%);
+    background-color: #0b1919;
+    background-image: none;
+    color: #f5faf9;
+  }
+
+  /* Subtle light-mode surface tone matching Jade brand */
+  html:not(.dark)[data-period="morning"] body,
+  html:not(.dark)[data-period="afternoon"] body,
+  html:not(.dark)[data-period="evening"] body {
+    background-color: #f3f7f6;
+    background-image: none;
   }
 
   button,
@@ -77,7 +116,7 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #0d9488;
+    outline: 2px solid var(--dw-action);
     outline-offset: 2px;
   }
 }
@@ -91,37 +130,29 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Modern soft card elevation */
+/* Minimal, calm card elevation (no neon glows or heavy shadows) */
 .surface-card {
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.03),
-    0 10px 28px -18px rgba(15, 23, 42, 0.16);
+  box-shadow: 0 1px 2px rgba(11, 25, 25, 0.04);
 }
 
 .dark .surface-card {
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.03) inset,
-    0 12px 30px -20px rgba(0, 0, 0, 0.65);
+  box-shadow: none;
 }
 
 .surface-interactive {
   transition:
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 180ms ease;
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 160ms ease,
+    background-color 160ms ease;
 }
 
 .surface-interactive:hover {
-  transform: translateY(-2px);
-  box-shadow:
-    0 2px 6px rgba(15, 23, 42, 0.04),
-    0 18px 34px -20px rgba(13, 148, 136, 0.22);
+  transform: translateY(-1px);
+  border-color: var(--dw-brand);
 }
 
 .dark .surface-interactive:hover {
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.05) inset,
-    0 18px 36px -18px rgba(20, 184, 166, 0.2);
+  border-color: #365c58;
 }
 
 /* Hatched empty background for "computer off" intervals in timeline */
@@ -130,8 +161,8 @@
     -45deg,
     transparent,
     transparent 6px,
-    rgba(100, 116, 139, 0.08) 6px,
-    rgba(100, 116, 139, 0.08) 7px
+    rgba(0, 132, 119, 0.07) 6px,
+    rgba(0, 132, 119, 0.07) 7px
   );
 }
 
@@ -140,8 +171,8 @@
     -45deg,
     transparent,
     transparent 6px,
-    rgba(148, 163, 184, 0.09) 6px,
-    rgba(148, 163, 184, 0.09) 7px
+    rgba(165, 191, 188, 0.07) 6px,
+    rgba(165, 191, 188, 0.07) 7px
   );
 }
 
@@ -149,7 +180,7 @@
 @keyframes page-enter {
   0% {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   100% {
     opacity: 1;
@@ -194,20 +225,20 @@
     transform: scale(1);
   }
   50% {
-    opacity: 0.78;
-    transform: scale(1.03);
+    opacity: 0.82;
+    transform: scale(1.02);
   }
 }
 
 @keyframes breathe-halo {
   0%,
   100% {
-    transform: scale(0.9);
-    opacity: 0.35;
+    transform: scale(0.92);
+    opacity: 0.25;
   }
   45% {
-    transform: scale(1.14);
-    opacity: 0.65;
+    transform: scale(1.1);
+    opacity: 0.45;
   }
 }
 
@@ -223,7 +254,7 @@
 }
 
 .animate-page-enter {
-  animation: page-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: page-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-water-drop {
@@ -231,7 +262,7 @@
 }
 
 .animate-gentle-pop {
-  animation: gentle-pop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: gentle-pop 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-ring-pulse {
@@ -243,7 +274,7 @@
 }
 
 .animate-toast-in {
-  animation: toast-in 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: toast-in 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* Custom sleek scrollbars */
@@ -257,12 +288,163 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.38);
+  background: rgba(0, 132, 119, 0.25);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.55);
+  background: rgba(0, 132, 119, 0.45);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #25413e;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #365c58;
+}
+
+/* Native form control theming in Jade Dark */
+.dark input[type="date"],
+.dark input[type="time"],
+.dark select {
+  color-scheme: dark;
+}
+
+/* Accent colors for sliders and checkboxes */
+input[type="range"],
+input[type="checkbox"] {
+  accent-color: var(--dw-action);
+}
+
+/* Subtle global Jade Dark overrides ensuring complete palette consistency
+   for secondary dark surfaces, borders, text, and buttons across all screens */
+.dark .bg-slate-900,
+.dark .bg-slate-900\/70,
+.dark .bg-slate-900\/75,
+.dark .bg-slate-900\/80,
+.dark .bg-slate-900\/65,
+.dark .bg-slate-900\/60,
+.dark .bg-slate-900\/50,
+.dark .bg-slate-900\/45,
+.dark .bg-slate-900\/40,
+.dark .bg-slate-900\/35 {
+  background-color: #0f2120;
+}
+
+.dark .bg-slate-800,
+.dark .bg-slate-800\/85,
+.dark .bg-slate-800\/80 {
+  background-color: #193533;
+}
+
+.dark .border-slate-800,
+.dark .border-slate-800\/85,
+.dark .border-slate-800\/80,
+.dark .border-slate-800\/75,
+.dark .border-slate-800\/70,
+.dark .border-slate-700,
+.dark .border-slate-700\/90,
+.dark .border-slate-700\/80,
+.dark .border-slate-700\/70 {
+  border-color: #25413e;
+}
+
+.dark .divide-slate-800\/80 > :not([hidden]) ~ :not([hidden]),
+.dark .divide-slate-800\/70 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #25413e;
+}
+
+.dark .text-slate-50,
+.dark .text-slate-100,
+.dark .text-slate-200 {
+  color: #f5faf9;
+}
+
+.dark .text-slate-300,
+.dark .text-slate-400,
+.dark .text-slate-500 {
+  color: #a5bfbc;
+}
+
+.dark .hover\:bg-slate-800:hover,
+.dark .hover\:bg-slate-800\/80:hover,
+.dark .hover\:bg-slate-800\/60:hover,
+.dark .hover\:bg-slate-800\/55:hover,
+.dark .hover\:bg-slate-900\/70:hover,
+.dark .hover\:bg-slate-900\/60:hover,
+.dark .hover\:bg-slate-900\/45:hover,
+.dark .hover\:bg-slate-900\/40:hover {
+  background-color: #193533;
+}
+
+.dark .hover\:text-slate-100:hover,
+.dark .hover\:text-slate-200:hover,
+.dark .hover\:text-white:hover {
+  color: #f5faf9;
+}
+
+/* Map teal dark tokens cleanly to Jade Brand / Mint Action */
+.dark .text-teal-200,
+.dark .text-teal-300,
+.dark .text-teal-400 {
+  color: #60e5c6;
+}
+
+.dark .bg-teal-500,
+.dark .bg-teal-400,
+.dark .bg-teal-600 {
+  background-color: #60e5c6;
+  color: #0b1919;
+}
+
+.dark .hover\:bg-teal-400:hover,
+.dark .hover\:bg-teal-700:hover {
+  background-color: #7cecd2;
+}
+
+.dark .bg-teal-950\/30,
+.dark .bg-teal-950\/35,
+.dark .bg-teal-950\/40,
+.dark .bg-teal-950\/50,
+.dark .bg-teal-950\/60,
+.dark .bg-teal-950\/70,
+.dark .bg-teal-950\/80,
+.dark .bg-teal-500\/15,
+.dark .bg-teal-500\/18,
+.dark .bg-teal-500\/20 {
+  background-color: rgba(0, 132, 119, 0.22);
+}
+
+.dark .border-teal-900\/60,
+.dark .border-teal-800\/70,
+.dark .border-teal-800,
+.dark .border-teal-400\/50,
+.dark .border-teal-400\/40,
+.dark .border-teal-400 {
+  border-color: rgba(96, 229, 198, 0.35);
+}
+
+/* Keep placeholder readable in Jade Dark */
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: rgba(165, 191, 188, 0.6);
+}
+
+/* Primary Jade Dark surface override for existing dark card hexes */
+.dark .dark\:bg-\[\#111A18\]\/95,
+.dark .dark\:bg-\[\#111A18\],
+.dark .dark\:bg-\[\#101917\],
+.dark .dark\:bg-\[\#101917\]\/95,
+.dark .dark\:bg-\[\#141F1C\]\/95,
+.dark .dark\:bg-\[\#0E1514\]\/85,
+.dark .dark\:bg-\[\#0E1514\]\/88,
+.dark .dark\:bg-\[\#0E1514\]\/94 {
+  background-color: #142b2a;
+}
+
+.dark .dark\:bg-\[\#0B1110\] {
+  background-color: #0b1919;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -135,24 +135,24 @@ export function FocusTimerCard({ settings, onStartBreak }: FocusTimerCardProps) 
   };
 
   return (
-    <section className="surface-card flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:flex-row sm:items-center sm:gap-5 sm:p-6">
+    <section className="surface-card flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-[#25413E] dark:bg-[#142B2A] sm:flex-row sm:items-center sm:gap-5 sm:p-6">
       <div className="flex items-center gap-3.5 sm:gap-5">
         <CountdownRing
           progress={state.completed ? 1 : progress}
           size={88}
           strokeWidth={7}
-          gradientColors={state.completed ? ['#059669', '#10B981'] : ['#0D9488', '#0284C7']}
+          colorClass="stroke-[#9DC211] dark:stroke-[#D5FA42]"
           pulse={isRunning}
         >
-          <span className="font-mono-num text-base font-semibold text-slate-900 dark:text-slate-50">
+          <span className="font-mono-num text-base font-semibold text-[#0B1919] dark:text-[#F5FAF9]">
             {formatMS(state.remainingSec, lang, bn)}
           </span>
         </CountdownRing>
 
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <Timer className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <Timer className="h-4 w-4 text-[#008477] dark:text-[#60E5C6]" />
+            <h2 className="text-base font-semibold text-[#0B1919] dark:text-[#F5FAF9]">
               {t.focusTitle}
             </h2>
           </div>
@@ -170,8 +170,8 @@ export function FocusTimerCard({ settings, onStartBreak }: FocusTimerCardProps) 
                   onClick={() => selectPreset(mins)}
                   className={`rounded-lg border px-2.5 py-1 font-mono-num text-xs font-medium transition-colors ${
                     active
-                      ? 'border-teal-500 bg-teal-50 text-teal-800 dark:border-teal-400 dark:bg-teal-500/15 dark:text-teal-200'
-                      : 'border-slate-200 bg-slate-50/80 text-slate-600 hover:border-teal-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:border-teal-700'
+                      ? 'border-[#008477] bg-[#008477]/12 text-[#008477] dark:border-[#60E5C6] dark:bg-[#60E5C6]/15 dark:text-[#60E5C6]'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-[#008477]/50 hover:text-[#0B1919] dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#A5BFBC] dark:hover:border-[#60E5C6]/50 dark:hover:text-[#F5FAF9]'
                   }`}
                 >
                   {formatDigits(mins, lang, bn)}
@@ -191,7 +191,7 @@ export function FocusTimerCard({ settings, onStartBreak }: FocusTimerCardProps) 
               resetTimer();
               onStartBreak(300);
             }}
-            className="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 px-4 text-xs font-medium text-white shadow-sm shadow-teal-600/20 transition-all hover:-translate-y-0.5 sm:flex-none"
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#008477] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#006F64] dark:bg-[#D5FA42] dark:text-[#0B1919] dark:hover:bg-[#E2FF6A] sm:flex-none"
           >
             <Coffee className="h-4 w-4" />
             <span>{t.focusBreakBtn}</span>
@@ -200,10 +200,10 @@ export function FocusTimerCard({ settings, onStartBreak }: FocusTimerCardProps) 
           <button
             type="button"
             onClick={toggleStartPause}
-            className={`inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium transition-all sm:flex-none ${
+            className={`inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-semibold transition-colors sm:flex-none ${
               isRunning
-                ? 'border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
-                : 'bg-gradient-to-r from-teal-600 to-emerald-500 text-white shadow-sm shadow-teal-600/20 hover:-translate-y-0.5'
+                ? 'border border-[#D5FA42]/60 bg-[#D5FA42]/15 text-[#0B1919] dark:border-[#D5FA42]/45 dark:bg-[#D5FA42]/12 dark:text-[#D5FA42]'
+                : 'bg-[#D5FA42] text-[#0B1919] hover:bg-[#E2FF6A]'
             }`}
           >
             {isRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
@@ -215,7 +215,7 @@ export function FocusTimerCard({ settings, onStartBreak }: FocusTimerCardProps) 
           type="button"
           onClick={resetTimer}
           aria-label={t.focusReset}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-slate-50/80 text-slate-600 transition-colors hover:bg-white hover:text-slate-900 dark:border-slate-700/90 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:bg-slate-800"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-white hover:text-[#0B1919] dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#A5BFBC] dark:hover:bg-[#193533] dark:hover:text-[#F5FAF9]"
         >
           <RotateCcw className="h-4 w-4" />
         </button>

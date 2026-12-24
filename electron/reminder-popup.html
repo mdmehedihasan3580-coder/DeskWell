@@ -50,28 +50,30 @@
       }
 
       body.dark .card {
-        background: rgba(16, 25, 23, 0.98);
-        border-color: rgba(51, 65, 85, 0.85);
-        color: #f1f5f9;
-        box-shadow:
-          0 24px 60px -16px rgba(0, 0, 0, 0.72),
-          0 0 0 1px rgba(45, 212, 191, 0.14);
+        background: #142b2a;
+        border-color: #25413e;
+        color: #f5faf9;
+        box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.55);
       }
 
       .glow {
         position: absolute;
         inset: 0 0 auto 0;
-        height: 112px;
+        height: 4px;
         pointer-events: none;
-        background: linear-gradient(180deg, rgba(13, 148, 136, 0.16), transparent);
+        background: #008477;
+      }
+
+      body.dark .glow {
+        background: #d5fa42;
       }
 
       body.accent-water .glow {
-        background: linear-gradient(180deg, rgba(37, 99, 235, 0.18), transparent);
+        background: #0284c7;
       }
 
-      body.accent-eye .glow {
-        background: linear-gradient(180deg, rgba(2, 132, 199, 0.18), transparent);
+      body.dark.accent-water .glow {
+        background: #38bdf8;
       }
 
       .inner {
@@ -91,19 +93,19 @@
         font-weight: 700;
         letter-spacing: 0.04em;
         text-transform: uppercase;
-        color: #0d9488;
+        color: #008477;
       }
 
       body.dark .brand {
-        color: #5eead4;
+        color: #d5fa42;
       }
 
       body.accent-water .brand {
-        color: #2563eb;
+        color: #0284c7;
       }
 
       body.dark.accent-water .brand {
-        color: #60a5fa;
+        color: #38bdf8;
       }
 
       .close-btn {
@@ -160,15 +162,13 @@
       }
 
       body.dark .emoji-wrap {
-        background: rgba(20, 184, 166, 0.16);
+        background: rgba(213, 250, 66, 0.12);
+        border: 1px solid rgba(213, 250, 66, 0.28);
       }
 
       body.dark.accent-water .emoji-wrap {
-        background: rgba(59, 130, 246, 0.18);
-      }
-
-      body.dark.accent-eye .emoji-wrap {
-        background: rgba(14, 165, 233, 0.18);
+        background: rgba(56, 189, 248, 0.16);
+        border: 1px solid rgba(56, 189, 248, 0.32);
       }
 
       h1 {
@@ -187,7 +187,7 @@
       }
 
       body.dark .meta {
-        color: #94a3b8;
+        color: #a5bfbc;
       }
 
       .hint {
@@ -199,7 +199,7 @@
       }
 
       body.dark .hint {
-        color: #cbd5e1;
+        color: #a5bfbc;
       }
 
       .merged-list {
@@ -212,8 +212,8 @@
       }
 
       body.dark .merged-list {
-        background: rgba(15, 23, 42, 0.55);
-        border-color: rgba(51, 65, 85, 0.8);
+        background: #0f2120;
+        border-color: #25413e;
       }
 
       .merged-item {
@@ -230,7 +230,7 @@
       }
 
       body.dark .merged-item + .merged-item {
-        border-top-color: rgba(51, 65, 85, 0.7);
+        border-top-color: #25413e;
       }
 
       .actions {
@@ -245,30 +245,47 @@
         height: 44px;
         border: 0;
         border-radius: 14px;
-        background: #0d9488;
+        background: #008477;
         color: #ffffff;
         font-size: 14px;
         font-weight: 700;
         cursor: pointer;
-        box-shadow: 0 6px 14px -8px rgba(13, 148, 136, 0.65);
         transition: transform 120ms ease, background 140ms ease;
       }
 
       .btn-primary:hover {
-        background: #0f766e;
+        background: #006f64;
+      }
+
+      body.dark .btn-primary {
+        background: #60e5c6;
+        color: #0b1919;
+      }
+
+      body.dark .btn-primary:hover {
+        background: #7cecd2;
+      }
+
+      body.accent-water .btn-primary {
+        background: #0284c7;
+        color: #ffffff;
+      }
+
+      body.accent-water .btn-primary:hover {
+        background: #0369a1;
+      }
+
+      body.dark.accent-water .btn-primary {
+        background: #0ea5e9;
+        color: #0b1919;
+      }
+
+      body.dark.accent-water .btn-primary:hover {
+        background: #38bdf8;
       }
 
       .btn-primary:active {
         transform: scale(0.98);
-      }
-
-      body.accent-water .btn-primary {
-        background: #2563eb;
-        box-shadow: 0 6px 14px -8px rgba(37, 99, 235, 0.65);
-      }
-
-      body.accent-water .btn-primary:hover {
-        background: #1d4ed8;
       }
 
       .btn-break {
@@ -289,13 +306,13 @@
       }
 
       body.dark .btn-break {
-        border-color: rgba(71, 85, 105, 0.85);
-        background: rgba(30, 41, 59, 0.72);
-        color: #e2e8f0;
+        border-color: #25413e;
+        background: #0f2120;
+        color: #f5faf9;
       }
 
       body.dark .btn-break:hover {
-        background: rgba(51, 65, 85, 0.85);
+        background: #193533;
       }
 
       .secondary-row {
@@ -324,12 +341,12 @@
       }
 
       body.dark .btn-sub {
-        color: #cbd5e1;
+        color: #a5bfbc;
       }
 
       body.dark .btn-sub:hover {
-        background: rgba(148, 163, 184, 0.14);
-        color: #ffffff;
+        background: #193533;
+        color: #f5faf9;
       }
 
       .btn-skip {
@@ -350,8 +367,8 @@
         width: 56px;
         height: 56px;
         border-radius: 999px;
-        background: #d1fae5;
-        color: #047857;
+        background: rgba(0, 132, 119, 0.14);
+        color: #008477;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -360,8 +377,8 @@
       }
 
       body.dark .done-circle {
-        background: rgba(16, 185, 129, 0.2);
-        color: #6ee7b7;
+        background: rgba(213, 250, 66, 0.16);
+        color: #d5fa42;
       }
 
       .done-title {
@@ -377,7 +394,7 @@
       }
 
       body.dark .done-sub {
-        color: #94a3b8;
+        color: #a5bfbc;
       }
 
       body.is-done .main-view {

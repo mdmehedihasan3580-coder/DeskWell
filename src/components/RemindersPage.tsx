@@ -224,12 +224,12 @@ export function RemindersPage({
             aria-label={r.name}
             onClick={() => onUpdateReminder(r.id, { enabled: !r.enabled })}
             className={`relative ml-1 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-              r.enabled ? 'bg-teal-600 dark:bg-teal-500' : 'bg-slate-300 dark:bg-slate-700'
+              r.enabled ? 'bg-[#D5FA42]' : 'bg-slate-300 dark:bg-[#25413E]'
             }`}
           >
             <span
-              className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
-                r.enabled ? 'translate-x-6' : 'translate-x-1'
+              className={`inline-block h-4 w-4 rounded-full shadow-xs transition-transform ${
+                r.enabled ? 'translate-x-6 bg-[#0B1919]' : 'translate-x-1 bg-white'
               }`}
             />
           </button>
@@ -250,7 +250,7 @@ export function RemindersPage({
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400 sm:w-auto"
+          className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#D5FA42] px-4 py-2.5 text-sm font-semibold text-[#0B1919] transition-colors hover:bg-[#E2FF6A] sm:w-auto"
         >
           <Plus className="h-4 w-4" />
           <span>{t.addCustom}</span>
@@ -284,13 +284,15 @@ export function RemindersPage({
               }
               className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
                 settings.workingHours.enabled
-                  ? 'bg-teal-600 dark:bg-teal-500'
-                  : 'bg-slate-300 dark:bg-slate-700'
+                  ? 'bg-[#D5FA42]'
+                  : 'bg-slate-300 dark:bg-[#25413E]'
               }`}
             >
               <span
-                className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
-                  settings.workingHours.enabled ? 'translate-x-6' : 'translate-x-1'
+                className={`inline-block h-4 w-4 rounded-full shadow-xs transition-transform ${
+                  settings.workingHours.enabled
+                    ? 'translate-x-6 bg-[#0B1919]'
+                    : 'translate-x-1 bg-white'
                 }`}
               />
             </button>
@@ -376,7 +378,7 @@ export function RemindersPage({
               <button
                 type="button"
                 onClick={() => onSetDnd('off')}
-                className="whitespace-nowrap rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950"
+                className="whitespace-nowrap rounded-lg bg-[#D5FA42] px-3 py-1.5 text-xs font-semibold text-[#0B1919] transition-colors hover:bg-[#E2FF6A]"
               >
                 {t.dndOff}
               </button>
@@ -598,7 +600,7 @@ export function RemindersPage({
                       onClick={() => setEmoji(em)}
                       className={`flex h-9 w-9 items-center justify-center rounded-lg border text-lg transition-colors ${
                         emoji === em
-                          ? 'border-teal-600 bg-teal-50 dark:border-teal-400 dark:bg-teal-500/20'
+                          ? 'border-[#9DC211] bg-[#D5FA42]/18 dark:border-[#D5FA42] dark:bg-[#D5FA42]/15'
                           : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900'
                       }`}
                     >
@@ -677,7 +679,7 @@ export function RemindersPage({
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950"
+                className="rounded-lg bg-[#D5FA42] px-4 py-2 text-sm font-semibold text-[#0B1919] transition-colors hover:bg-[#E2FF6A]"
               >
                 {t.save}
               </button>

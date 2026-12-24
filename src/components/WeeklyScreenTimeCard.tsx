@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Hourglass, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Hourglass, X } from 'lucide-react';
 import type { AppUsageSession, DailyStats, Language, Session } from '../types';
 import { getAppColor } from '../utils/appNames';
 import { TRANSLATIONS } from '../utils/i18n';
@@ -70,6 +70,7 @@ export function WeeklyScreenTimeCard({
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [editingLimitApp, setEditingLimitApp] = useState<string | null>(null);
   const [hoveredDate, setHoveredDate] = useState<string | null>(null);
+  const [showAllApps, setShowAllApps] = useState(false);
 
   // Anchor the 7-day rolling window so it ends on today by default,
   // and shifts backward seamlessly if the user picks an older date.
@@ -259,20 +260,20 @@ export function WeeklyScreenTimeCard({
   const topAppSec = selectedDayApps[0]?.totalSec ?? 0;
 
   return (
-    <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6">
+    <section className="surface-card rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-[#25413E] dark:bg-[#142B2A] sm:p-6">
       {/* Top Bar: title + centered mode selector + compact 7-day summary */}
       <div className="relative flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="text-sm font-semibold text-[#0B1919] dark:text-[#F5FAF9]">
             {t.weeklyTitle}
           </h2>
-          <p className="font-mono-num mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="font-mono-num mt-0.5 text-[11px] text-slate-500 dark:text-[#A5BFBC]">
             {t.weeklyTotalLabel}:{' '}
-            <strong className="font-semibold text-slate-700 dark:text-slate-200">
+            <strong className="font-semibold text-[#0B1919] dark:text-[#F5FAF9]">
               {formatDurationShort(weeklyTotalSec, lang, bn)}
             </strong>{' '}
             · {t.weeklyAvgLabel}:{' '}
-            <strong className="font-semibold text-slate-700 dark:text-slate-200">
+            <strong className="font-semibold text-[#0B1919] dark:text-[#F5FAF9]">
               {formatDurationShort(weeklyAvgSec, lang, bn)}
             </strong>
           </p>
@@ -284,7 +285,7 @@ export function WeeklyScreenTimeCard({
             type="button"
             onClick={() => setModeMenuOpen((v) => !v)}
             aria-expanded={modeMenuOpen}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-teal-200/80 bg-teal-50/90 px-4 text-xs font-semibold text-teal-900 transition-colors hover:bg-teal-100 dark:border-teal-800/70 dark:bg-teal-950/60 dark:text-teal-200 dark:hover:bg-teal-950"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#008477]/25 bg-[#008477]/10 px-4 text-xs font-semibold text-[#008477] transition-colors hover:bg-[#008477]/15 dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#60E5C6] dark:hover:bg-[#193533]"
           >
             <span>{modeLabel}</span>
             <ChevronDown
@@ -339,13 +340,13 @@ export function WeeklyScreenTimeCard({
 
       {/* Big Centered Duration + Date */}
       <div className="mt-5 text-center">
-        <p className="font-mono-num text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-4xl">
+        <p className="font-mono-num text-3xl font-semibold tracking-tight text-[#0B1919] dark:text-[#F5FAF9] sm:text-4xl">
           {formatDurationLong(inspectedRow?.metricSec ?? 0, lang, bn)}
         </p>
-        <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+        <p className="mt-1 text-xs font-medium text-slate-500 dark:text-[#A5BFBC]">
           {inspectedRow?.fullLabel}
           {inspectedRow?.date === todayKey && (
-            <span className="ml-1.5 rounded bg-teal-100 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800 dark:bg-teal-950/80 dark:text-teal-300">
+            <span className="ml-1.5 rounded bg-[#008477]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#008477] dark:bg-[#D5FA42]/18 dark:text-[#D5FA42]">
               {t.weeklyTodayTag}
             </span>
           )}
@@ -364,8 +365,8 @@ export function WeeklyScreenTimeCard({
                 style={{ bottom: `${bottomPct}%` }}
                 className="pointer-events-none absolute inset-x-0 flex items-center"
               >
-                <div className="h-px flex-1 bg-slate-200/80 dark:bg-slate-700/70" />
-                <span className="font-mono-num ml-2 w-7 text-right text-[11px] text-slate-400 dark:text-slate-400">
+                <div className="h-px flex-1 bg-slate-200/80 dark:bg-[#25413E]" />
+                <span className="font-mono-num ml-2 w-7 text-right text-[11px] text-slate-400 dark:text-[#A5BFBC]">
                   {formatDigits(tickHour, lang, bn)}
                   {t.weeklyHourUnit}
                 </span>
@@ -375,9 +376,10 @@ export function WeeklyScreenTimeCard({
 
           {/* 7 clickable bar columns */}
           <div className="relative z-10 grid h-full grid-cols-7 items-end gap-1.5 px-0.5 sm:gap-3.5 sm:px-3">
-            {days.map((day) => {
+            {days.map((day, dayIndex) => {
               const isSelected = day.date === selectedDate;
               const isHovered = day.date === hoveredDate;
+              const isLatest = day.date === todayKey || dayIndex === days.length - 1;
               const heightPct =
                 day.metricSec > 0
                   ? Math.max(3, Math.min(100, (day.metricSec / (maxHours * 3600)) * 100))
@@ -406,11 +408,13 @@ export function WeeklyScreenTimeCard({
                   <div
                     style={{ height: `${heightPct}%` }}
                     className={`w-full max-w-[44px] rounded-t-md transition-all duration-200 sm:rounded-t-lg ${
-                      isSelected
-                        ? 'bg-teal-600 shadow-sm dark:bg-teal-400'
-                        : isHovered
-                          ? 'bg-teal-500/55 dark:bg-teal-400/55'
-                          : 'bg-teal-100 dark:bg-slate-700/90'
+                      isLatest
+                        ? 'bg-[#D5FA42] ring-1 ring-[#008477]/20 dark:bg-[#D5FA42] dark:ring-0'
+                        : isSelected
+                          ? 'bg-[#008477] dark:bg-[#60E5C6]'
+                          : isHovered
+                            ? 'bg-[#008477]/75 dark:bg-[#60E5C6]/80'
+                            : 'bg-[#008477]/35 dark:bg-[#60E5C6]/45'
                     }`}
                   />
                 </button>
@@ -422,8 +426,9 @@ export function WeeklyScreenTimeCard({
         {/* Weekday labels row (matches bar container width for exact alignment) */}
         <div className="mt-2 pr-9">
           <div className="grid grid-cols-7 gap-2 px-1 sm:gap-3.5 sm:px-3">
-            {days.map((day) => {
+            {days.map((day, dayIndex) => {
               const isSelected = day.date === selectedDate;
+              const isLatest = day.date === todayKey || dayIndex === days.length - 1;
               return (
                 <button
                   key={`lbl-${day.date}`}
@@ -433,9 +438,11 @@ export function WeeklyScreenTimeCard({
                     onSelectDate(day.date);
                   }}
                   className={`truncate text-center text-[11px] transition-colors ${
-                    isSelected
-                      ? 'font-semibold text-teal-700 dark:text-teal-300'
-                      : 'font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    isLatest
+                      ? 'font-semibold text-[#008477] dark:text-[#D5FA42]'
+                      : isSelected
+                        ? 'font-semibold text-[#008477] dark:text-[#60E5C6]'
+                        : 'font-medium text-slate-500 hover:text-[#0B1919] dark:text-[#A5BFBC] dark:hover:text-[#F5FAF9]'
                   }`}
                 >
                   {day.weekdayShort}
@@ -471,7 +478,7 @@ export function WeeklyScreenTimeCard({
             })}
           </span>
           {selectedDate !== todayKey && (
-            <span className="text-[11px] font-medium text-teal-600 dark:text-teal-400">
+            <span className="text-[11px] font-medium text-[#008477] dark:text-[#60E5C6]">
               ({t.today})
             </span>
           )}
@@ -496,7 +503,7 @@ export function WeeklyScreenTimeCard({
           </p>
         ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
-            {selectedDayApps.map((app, index) => {
+            {(showAllApps ? selectedDayApps : selectedDayApps.slice(0, 5)).map((app, index) => {
               const isFiltered = selectedAppFilter === app.appName;
               const limitMin = appDailyLimits[app.appName];
               const hasLimit = typeof limitMin === 'number' && limitMin > 0;
@@ -510,8 +517,8 @@ export function WeeklyScreenTimeCard({
                   <div
                     className={`flex items-center justify-between gap-3 rounded-xl px-2 py-2.5 transition-colors ${
                       isFiltered
-                        ? 'bg-teal-50/80 dark:bg-teal-950/40'
-                        : 'hover:bg-slate-50/90 dark:hover:bg-slate-900/45'
+                        ? 'bg-[#008477]/10 dark:bg-[#193533]'
+                        : 'hover:bg-slate-50/90 dark:hover:bg-[#0F2120]'
                     }`}
                   >
                     <button
@@ -585,7 +592,7 @@ export function WeeklyScreenTimeCard({
 
                   {/* Compact Inline Limit Editor (supports "No limit" + presets + custom minutes) */}
                   {isEditingLimit && (
-                    <div className="mb-2 ml-12 mr-2 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/90 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900/80">
+                    <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/90 px-3 py-2 text-xs dark:border-[#25413E] dark:bg-[#0F2120] sm:ml-12 sm:mr-2">
                       <span className="font-medium text-slate-600 dark:text-slate-300">
                         {t.weeklySetLimitLabel}:
                       </span>
@@ -595,10 +602,10 @@ export function WeeklyScreenTimeCard({
                           onSetAppDailyLimit(app.appName, null);
                           setEditingLimitApp(null);
                         }}
-                        className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                        className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
                           !hasLimit
-                            ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
-                            : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                            ? 'bg-[#008477] text-white dark:bg-[#60E5C6] dark:text-[#0B1919]'
+                            : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#A5BFBC] dark:hover:text-[#F5FAF9]'
                         }`}
                       >
                         {t.noLimit}
@@ -611,10 +618,10 @@ export function WeeklyScreenTimeCard({
                             onSetAppDailyLimit(app.appName, m);
                             setEditingLimitApp(null);
                           }}
-                          className={`font-mono-num rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                          className={`font-mono-num rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
                             limitMin === m
-                              ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
-                              : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                              ? 'bg-[#008477] text-white dark:bg-[#60E5C6] dark:text-[#0B1919]'
+                              : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#A5BFBC] dark:hover:text-[#F5FAF9]'
                           }`}
                         >
                           {formatDurationShort(m * 60, lang, bn)}
@@ -650,6 +657,29 @@ export function WeeklyScreenTimeCard({
               );
             })}
           </ul>
+        )}
+        {selectedDayApps.length > 5 && (
+          <button
+            type="button"
+            onClick={() => setShowAllApps((prev) => !prev)}
+            className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-[#0B1919] transition-colors hover:bg-slate-100 dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#D5FA42] dark:hover:bg-[#193533]"
+          >
+            {showAllApps ? (
+              <>
+                <span>{lang === 'bn' ? 'কম দেখুন' : 'Show less'}</span>
+                <ChevronUp className="h-4 w-4 shrink-0" />
+              </>
+            ) : (
+              <>
+                <span>
+                  {lang === 'bn'
+                    ? `আরও দেখুন (${formatDigits(selectedDayApps.length - 5, lang, bn)})`
+                    : `See more (${formatDigits(selectedDayApps.length - 5, lang, bn)})`}
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0" />
+              </>
+            )}
+          </button>
         )}
       </div>
     </section>

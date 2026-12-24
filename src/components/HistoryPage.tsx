@@ -12,6 +12,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -25,6 +26,7 @@ import {
   evaluateBadges,
 } from '../utils/health';
 import { interpolate, TRANSLATIONS } from '../utils/i18n';
+import { markBackupTimestamp } from '../utils/storage';
 import { formatDigits, formatDurationShort, formatFriendlyDate, getLastNDates, shiftDateKey } from '../utils/time';
 import { downloadWeeklySummaryCard } from '../utils/weeklyCard';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -71,9 +73,9 @@ export function HistoryPage({
   const tooltipStyle = useMemo(
     () => ({
       borderRadius: '10px',
-      border: isDark ? '1px solid #334155' : '1px solid #CBD5E1',
-      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-      color: isDark ? '#F1F5F9' : '#0F172A',
+      border: isDark ? '1px solid #25413E' : '1px solid #CBD5E1',
+      backgroundColor: isDark ? '#142B2A' : '#FFFFFF',
+      color: isDark ? '#F5FAF9' : '#0B1919',
       fontSize: '12px',
     }),
     [isDark]
@@ -252,14 +254,14 @@ export function HistoryPage({
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">{t.subtitle}</p>
         </div>
 
-        <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-900 sm:flex sm:items-center">
+        <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-[#25413E] dark:bg-[#0F2120] sm:flex sm:items-center">
           <button
             type="button"
             onClick={() => setRange('week')}
-            className={`whitespace-nowrap rounded-lg px-4 py-2 text-xs font-medium transition-colors sm:py-1.5 ${
+            className={`whitespace-nowrap rounded-lg px-4 py-2 text-xs font-semibold transition-colors sm:py-1.5 ${
               range === 'week'
-                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                ? 'bg-white text-[#0B1919] shadow-xs dark:bg-[#60E5C6] dark:text-[#0B1919]'
+                : 'text-slate-600 hover:text-[#0B1919] dark:text-[#A5BFBC] dark:hover:text-[#F5FAF9]'
             }`}
           >
             {t.weekly}
@@ -267,10 +269,10 @@ export function HistoryPage({
           <button
             type="button"
             onClick={() => setRange('month')}
-            className={`whitespace-nowrap rounded-lg px-4 py-1.5 text-xs font-medium transition-colors ${
+            className={`whitespace-nowrap rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors ${
               range === 'month'
-                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                ? 'bg-white text-[#0B1919] shadow-xs dark:bg-[#60E5C6] dark:text-[#0B1919]'
+                : 'text-slate-600 hover:text-[#0B1919] dark:text-[#A5BFBC] dark:hover:text-[#F5FAF9]'
             }`}
           >
             {t.monthly}
@@ -281,7 +283,7 @@ export function HistoryPage({
       {/* Weekly Summary Insight + Streaks */}
       <section className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
         <div className="rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card lg:col-span-6">
-          <h2 className="text-sm font-semibold text-teal-700 dark:text-teal-400">
+          <h2 className="text-sm font-semibold text-[#008477] dark:text-[#60E5C6]">
             {t.insightsTitle}
           </h2>
           <p className="mt-2.5 text-lg font-medium leading-snug text-slate-900 dark:text-slate-50">
@@ -300,7 +302,7 @@ export function HistoryPage({
           <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card">
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
               <span className="text-xs font-medium">{t.waterStreak}</span>
-              <Flame className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+              <Flame className="h-4 w-4 text-[#0284C7] dark:text-[#38BDF8]" />
             </div>
             <div className="mt-4">
               <p className="font-mono-num text-2xl font-semibold text-slate-900 dark:text-slate-50 sm:text-3xl">
@@ -317,7 +319,7 @@ export function HistoryPage({
           <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/95 p-4 dark:border-slate-800/80 dark:bg-[#111A18]/95 sm:p-6 surface-card">
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
               <span className="text-xs font-medium">{t.standStreak}</span>
-              <Footprints className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+              <Footprints className="h-4 w-4 text-[#9DC211] dark:text-[#D5FA42]" />
             </div>
             <div className="mt-4">
               <p className="font-mono-num text-2xl font-semibold text-slate-900 dark:text-slate-50 sm:text-3xl">
@@ -341,7 +343,7 @@ export function HistoryPage({
           </h2>
           <div className="flex items-center gap-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-teal-600 dark:bg-teal-400" />
+              <span className="h-2 w-2 rounded-full bg-[#008477] dark:bg-[#60E5C6]" />
               {t.compareThisWeek}
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -491,7 +493,7 @@ export function HistoryPage({
           <button
             type="button"
             onClick={onLoadDemo}
-            className="mt-5 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950"
+            className="mt-5 rounded-xl bg-[#D5FA42] px-5 py-2.5 text-sm font-semibold text-[#0B1919] transition-colors hover:bg-[#E2FF6A]"
           >
             {TRANSLATIONS[lang].settings.loadDemoBtn}
           </button>
@@ -499,18 +501,22 @@ export function HistoryPage({
       ) : (
         <div className="space-y-5">
           {/* Screen Time Chart */}
-          <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-6 dark:border-slate-800/80 dark:bg-[#111A18]/95">
+          <section className="surface-card rounded-2xl border border-slate-200/80 bg-white p-6 dark:border-[#25413E] dark:bg-[#142B2A]">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <h2 className="text-base font-semibold text-[#0B1919] dark:text-[#F5FAF9]">
                 {t.screenTimeChart}
               </h2>
-              <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-[#A5BFBC]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-emerald-600" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[#008477] dark:bg-[#60E5C6]" />
                   {t.activeHours}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-slate-400" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[#9DC211] dark:bg-[#D5FA42]" />
+                  {lang === 'bn' ? 'সর্বশেষ' : 'Latest'}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-slate-400 dark:bg-[#3A5A56]" />
                   {t.idleHours}
                 </span>
               </div>
@@ -518,41 +524,41 @@ export function HistoryPage({
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="activeBarGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#10B981" />
-                      <stop offset="100%" stopColor="#059669" />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(165,191,188,0.18)" vertical={false} />
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 11, fill: '#64748B' }}
+                    tick={{ fontSize: 11, fill: '#A5BFBC' }}
                     axisLine={false}
                     tickLine={false}
                     interval={range === 'month' ? 3 : 0}
                   />
                   <YAxis
-                    tick={{ fontSize: 11, fill: '#64748B' }}
+                    tick={{ fontSize: 11, fill: '#A5BFBC' }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <Tooltip
-                    cursor={{ fill: 'rgba(13,148,136,0.06)' }}
+                    cursor={{ fill: 'rgba(96,229,198,0.08)' }}
                     contentStyle={tooltipStyle}
                   />
                   <Bar
                     dataKey="activeHours"
                     name={t.activeHours}
                     stackId="a"
-                    fill="url(#activeBarGrad)"
                     radius={[0, 0, 4, 4]}
-                  />
+                  >
+                    {chartData.map((_, idx) => (
+                      <Cell
+                        key={`st-${idx}`}
+                        fill={idx === chartData.length - 1 ? '#D5FA42' : '#60E5C6'}
+                      />
+                    ))}
+                  </Bar>
                   <Bar
                     dataKey="idleHours"
                     name={t.idleHours}
                     stackId="a"
-                    fill="#94A3B8"
+                    fill="#3A5A56"
                     radius={[4, 4, 0, 0]}
                   />
                 </BarChart>
@@ -562,95 +568,95 @@ export function HistoryPage({
 
           {/* Water & Stand-ups side-by-side */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-6 dark:border-slate-800/80 dark:bg-[#111A18]/95">
-              <h2 className="mb-4 text-base font-semibold text-slate-900 dark:text-slate-100">
+            <section className="surface-card rounded-2xl border border-slate-200/80 bg-white p-6 dark:border-[#25413E] dark:bg-[#142B2A]">
+              <h2 className="mb-4 text-base font-semibold text-[#0B1919] dark:text-[#F5FAF9]">
                 {t.waterChart}
               </h2>
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="waterBarGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#38BDF8" />
-                        <stop offset="100%" stopColor="#2563EB" />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(165,191,188,0.18)" vertical={false} />
                     <XAxis
                       dataKey="label"
-                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      tick={{ fontSize: 11, fill: '#A5BFBC' }}
                       axisLine={false}
                       tickLine={false}
                       interval={range === 'month' ? 4 : 0}
                     />
                     <YAxis
                       allowDecimals={false}
-                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      tick={{ fontSize: 11, fill: '#A5BFBC' }}
                       axisLine={false}
                       tickLine={false}
                     />
                     <Tooltip
-                      cursor={{ fill: 'rgba(37,99,235,0.06)' }}
+                      cursor={{ fill: 'rgba(56,189,248,0.10)' }}
                       contentStyle={tooltipStyle}
                     />
                     <ReferenceLine
                       y={settings.dailyGoals.water}
-                      stroke="#2563EB"
+                      stroke="#38BDF8"
                       strokeDasharray="4 4"
                     />
                     <Bar
                       dataKey="water"
                       name={t.glasses}
-                      fill="url(#waterBarGrad)"
                       radius={[6, 6, 0, 0]}
-                    />
+                    >
+                      {chartData.map((_, idx) => (
+                        <Cell
+                          key={`w-${idx}`}
+                          fill={idx === chartData.length - 1 ? '#38BDF8' : '#0EA5E9'}
+                        />
+                      ))}
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </section>
 
-            <section className="surface-card rounded-2xl border border-slate-200/80 bg-white/95 p-6 dark:border-slate-800/80 dark:bg-[#111A18]/95">
-              <h2 className="mb-4 text-base font-semibold text-slate-900 dark:text-slate-100">
+            <section className="surface-card rounded-2xl border border-slate-200/80 bg-white p-6 dark:border-[#25413E] dark:bg-[#142B2A]">
+              <h2 className="mb-4 text-base font-semibold text-[#0B1919] dark:text-[#F5FAF9]">
                 {t.standChart}
               </h2>
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="standBarGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#2DD4BF" />
-                        <stop offset="100%" stopColor="#0D9488" />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(165,191,188,0.18)" vertical={false} />
                     <XAxis
                       dataKey="label"
-                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      tick={{ fontSize: 11, fill: '#A5BFBC' }}
                       axisLine={false}
                       tickLine={false}
                       interval={range === 'month' ? 4 : 0}
                     />
                     <YAxis
                       allowDecimals={false}
-                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      tick={{ fontSize: 11, fill: '#A5BFBC' }}
                       axisLine={false}
                       tickLine={false}
                     />
                     <Tooltip
-                      cursor={{ fill: 'rgba(13,148,136,0.06)' }}
+                      cursor={{ fill: 'rgba(96,229,198,0.08)' }}
                       contentStyle={tooltipStyle}
                     />
                     <ReferenceLine
                       y={settings.dailyGoals.stand}
-                      stroke="#0D9488"
+                      stroke="#D5FA42"
                       strokeDasharray="4 4"
                     />
                     <Bar
                       dataKey="stands"
                       name={t.standUps}
-                      fill="url(#standBarGrad)"
                       radius={[6, 6, 0, 0]}
-                    />
+                    >
+                      {chartData.map((_, idx) => (
+                        <Cell
+                          key={`s-${idx}`}
+                          fill={idx === chartData.length - 1 ? '#D5FA42' : '#008477'}
+                        />
+                      ))}
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -673,16 +679,16 @@ export function HistoryPage({
                 key={b.id}
                 className={`rounded-xl border p-4 transition-colors ${
                   b.unlocked
-                    ? 'border-teal-200 bg-teal-50/60 dark:border-teal-800/70 dark:bg-teal-950/25'
-                    : 'border-slate-200/80 bg-slate-50/40 dark:border-slate-800/80 dark:bg-slate-900/30'
+                    ? 'border-[#9DC211]/50 bg-[#D5FA42]/10 dark:border-[#D5FA42]/35 dark:bg-[#D5FA42]/8'
+                    : 'border-slate-200/80 bg-slate-50/40 dark:border-[#25413E] dark:bg-[#0F2120]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <Award
                     className={`h-5 w-5 shrink-0 ${
                       b.unlocked
-                        ? 'text-teal-600 dark:text-teal-400'
-                        : 'text-slate-400 dark:text-slate-600'
+                        ? 'text-[#6F8D00] dark:text-[#D5FA42]'
+                        : 'text-slate-400 dark:text-[#A5BFBC]/50'
                     }`}
                   />
                   <span className="font-mono-num text-xs text-slate-500 dark:text-slate-400">
@@ -695,10 +701,10 @@ export function HistoryPage({
                 <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                   {info.desc}
                 </p>
-                <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-[#25413E]">
                   <div
                     className={`h-full rounded-full ${
-                      b.unlocked ? 'bg-teal-600 dark:bg-teal-400' : 'bg-slate-400 dark:bg-slate-600'
+                      b.unlocked ? 'bg-[#9DC211] dark:bg-[#D5FA42]' : 'bg-slate-400 dark:bg-[#3A5A56]'
                     }`}
                     style={{ width: `${pct}%` }}
                   />
@@ -725,7 +731,10 @@ export function HistoryPage({
           </button>
           <button
             type="button"
-            onClick={onExportCsv}
+            onClick={() => {
+              onExportCsv();
+              markBackupTimestamp();
+            }}
             className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <Download className="h-4 w-4" />
@@ -733,7 +742,10 @@ export function HistoryPage({
           </button>
           <button
             type="button"
-            onClick={onExportJson}
+            onClick={() => {
+              onExportJson();
+              markBackupTimestamp();
+            }}
             className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <Download className="h-4 w-4" />
@@ -803,7 +815,7 @@ export function HistoryPage({
                   onImportJson(pendingImportText, 'merge');
                   setPendingImportText(null);
                 }}
-                className="w-full rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950"
+                className="w-full rounded-xl bg-[#D5FA42] px-4 py-2.5 text-sm font-semibold text-[#0B1919] transition-colors hover:bg-[#E2FF6A]"
               >
                 {t.importMergeBtn}
               </button>

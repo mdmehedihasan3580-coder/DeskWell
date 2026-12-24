@@ -574,17 +574,17 @@ export function TimelinePage({
 
   const typeColorClass = (type: SessionType) =>
     type === 'active'
-      ? 'bg-emerald-600 dark:bg-emerald-500'
+      ? 'bg-[#008477] dark:bg-[#60E5C6]'
       : type === 'idle'
-        ? 'bg-slate-400 dark:bg-slate-500'
-        : 'bg-blue-600 dark:bg-blue-500';
+        ? 'bg-slate-400 dark:bg-[#A5BFBC]/45'
+        : 'bg-lime-500 dark:bg-[#D5FA42]';
 
   const typeTextClass = (type: SessionType) =>
     type === 'active'
-      ? 'text-emerald-700 dark:text-emerald-400'
+      ? 'text-[#008477] dark:text-[#60E5C6]'
       : type === 'idle'
-        ? 'text-slate-600 dark:text-slate-300'
-        : 'text-blue-700 dark:text-blue-400';
+        ? 'text-slate-600 dark:text-[#A5BFBC]'
+        : 'text-lime-700 dark:text-[#D5FA42]';
 
   const zoomReadout =
     zoomFactor >= 10
@@ -654,15 +654,15 @@ export function TimelinePage({
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-slate-300">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-600 dark:bg-emerald-500" />
+              <span className="h-2.5 w-2.5 rounded-sm bg-[#008477] dark:bg-[#60E5C6]" />
               {t.legendActive}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-slate-400 dark:bg-slate-500" />
+              <span className="h-2.5 w-2.5 rounded-sm bg-slate-400 dark:bg-[#A5BFBC]/45" />
               {t.legendIdle}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-blue-600 dark:bg-blue-500" />
+              <span className="h-2.5 w-2.5 rounded-sm bg-lime-500 dark:bg-[#D5FA42]" />
               {t.legendBreak}
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -697,11 +697,11 @@ export function TimelinePage({
                 title={t.modeSelect}
                 className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
                   interactionMode === 'select'
-                    ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    ? 'bg-[#D5FA42] text-[#0B1919]'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-[#A5BFBC] dark:hover:text-[#F5FAF9]'
                 }`}
               >
-                <MousePointer2 className="h-3 w-3" />
+                <MousePointer2 className={`h-3 w-3 ${interactionMode === 'select' ? 'text-[#0B1919]' : 'text-[#6F8D00] dark:text-[#D5FA42]'}`} />
                 <span>{t.modeSelect}</span>
               </button>
               <button
@@ -711,11 +711,11 @@ export function TimelinePage({
                 title={t.modePan}
                 className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition-colors disabled:opacity-40 ${
                   interactionMode === 'pan' && isZoomed
-                    ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    ? 'bg-[#D5FA42] text-[#0B1919]'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-[#A5BFBC] dark:hover:text-[#F5FAF9]'
                 }`}
               >
-                <Hand className="h-3 w-3" />
+                <Hand className={`h-3 w-3 ${interactionMode === 'pan' && isZoomed ? 'text-[#0B1919]' : ''}`} />
                 <span>{t.modePan}</span>
               </button>
             </div>
@@ -730,8 +730,8 @@ export function TimelinePage({
                     onClick={() => applyPresetSpan(preset.spanMs)}
                     className={`font-mono-num whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
                       active
-                        ? 'bg-teal-600 text-white shadow-xs dark:bg-teal-500 dark:text-slate-950'
-                        : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                        ? 'bg-[#D5FA42] text-[#0B1919] shadow-xs'
+                        : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-[#A5BFBC] dark:hover:bg-[#193533] dark:hover:text-[#F5FAF9]'
                     }`}
                   >
                     {lang === 'bn' ? preset.labelBn : preset.labelEn}
@@ -910,7 +910,7 @@ export function TimelinePage({
                   <div
                     aria-hidden="true"
                     style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                    className="pointer-events-none absolute bottom-0 top-0 z-20 border-y-2 border-teal-600 bg-teal-500/16 dark:border-teal-400 dark:bg-teal-400/18"
+                    className="pointer-events-none absolute bottom-0 top-0 z-20 border-y-2 border-[#9DC211] bg-[#D5FA42]/18 dark:border-[#D5FA42] dark:bg-[#D5FA42]/16"
                   />
                   {/* Left Resize Handle */}
                   {startVisible && (
@@ -919,8 +919,8 @@ export function TimelinePage({
                       style={{ left: `${leftPct}%` }}
                       className="group absolute bottom-0 top-0 z-30 flex w-3 -translate-x-1/2 cursor-ew-resize items-center justify-center"
                     >
-                      <span className="h-full w-0.5 bg-teal-600 dark:bg-teal-300" />
-                      <span className="pointer-events-none absolute h-5 w-1.5 rounded-full bg-teal-600 shadow-sm ring-1 ring-white/80 dark:bg-teal-300 dark:ring-slate-950/70" />
+                      <span className="h-full w-0.5 bg-[#9DC211] dark:bg-[#D5FA42]" />
+                      <span className="pointer-events-none absolute h-5 w-1.5 rounded-full bg-[#9DC211] shadow-sm ring-1 ring-white/80 dark:bg-[#D5FA42] dark:ring-[#0B1919]/70" />
                     </div>
                   )}
                   {/* Right Resize Handle */}
@@ -930,8 +930,8 @@ export function TimelinePage({
                       style={{ left: `${leftPct + widthPct}%` }}
                       className="group absolute bottom-0 top-0 z-30 flex w-3 -translate-x-1/2 cursor-ew-resize items-center justify-center"
                     >
-                      <span className="h-full w-0.5 bg-teal-600 dark:bg-teal-300" />
-                      <span className="pointer-events-none absolute h-5 w-1.5 rounded-full bg-teal-600 shadow-sm ring-1 ring-white/80 dark:bg-teal-300 dark:ring-slate-950/70" />
+                      <span className="h-full w-0.5 bg-[#9DC211] dark:bg-[#D5FA42]" />
+                      <span className="pointer-events-none absolute h-5 w-1.5 rounded-full bg-[#9DC211] shadow-sm ring-1 ring-white/80 dark:bg-[#D5FA42] dark:ring-[#0B1919]/70" />
                     </div>
                   )}
                 </>
@@ -948,7 +948,7 @@ export function TimelinePage({
                 <div
                   aria-hidden="true"
                   style={{ left: `${leftPct}%` }}
-                  className="pointer-events-none absolute bottom-0 top-0 z-10 w-0.5 bg-teal-600 shadow-[0_0_8px_rgba(13,148,136,0.7)] dark:bg-teal-300"
+                  className="pointer-events-none absolute bottom-0 top-0 z-10 w-0.5 bg-[#9DC211] dark:bg-[#D5FA42]"
                 />
               );
             })()}
@@ -1018,7 +1018,7 @@ export function TimelinePage({
                     left: `${(selectionRange[0] / DAY_MS) * 100}%`,
                     width: `${Math.max(0.8, ((selectionRange[1] - selectionRange[0]) / DAY_MS) * 100)}%`,
                   }}
-                  className="pointer-events-none absolute bottom-0 top-0 bg-teal-500/45 dark:bg-teal-300/45"
+                  className="pointer-events-none absolute bottom-0 top-0 bg-[#D5FA42]/45"
                 />
               )}
               {/* Current Zoom Window Highlight */}
@@ -1027,7 +1027,7 @@ export function TimelinePage({
                   left: `${(viewStart / DAY_MS) * 100}%`,
                   width: `${Math.max(1.2, (viewSpan / DAY_MS) * 100)}%`,
                 }}
-                className="pointer-events-none absolute bottom-0 top-0 rounded-full border border-teal-700 bg-teal-500/20 dark:border-teal-300 dark:bg-teal-400/25"
+                className="pointer-events-none absolute bottom-0 top-0 rounded-full border border-[#9DC211] bg-[#D5FA42]/18 dark:border-[#D5FA42] dark:bg-[#D5FA42]/20"
               />
             </div>
           </div>
@@ -1052,7 +1052,7 @@ export function TimelinePage({
               <button
                 type="button"
                 onClick={() => zoomToSession(activeInspect)}
-                className="ml-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-teal-700 hover:bg-teal-50 dark:text-teal-300 dark:hover:bg-teal-950/50"
+                className="ml-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-[#6F8D00] hover:bg-[#D5FA42]/15 dark:text-[#D5FA42] dark:hover:bg-[#D5FA42]/12"
               >
                 {t.jumpToSession}
               </button>
@@ -1075,10 +1075,10 @@ export function TimelinePage({
 
       {/* Drag-Selection Range Breakdown Panel */}
       {selectionStats && (
-        <section className="surface-card rounded-2xl border-2 border-teal-500/45 bg-white/95 p-5 dark:border-teal-400/40 dark:bg-[#111A18]/95 sm:p-6">
+        <section className="surface-card rounded-2xl border-2 border-[#9DC211]/55 bg-white p-5 dark:border-[#D5FA42]/45 dark:bg-[#142B2A] sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-teal-700 dark:text-teal-300">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6F8D00] dark:text-[#D5FA42]">
                 {t.selectionTitle}
               </p>
               <div className="mt-0.5 flex flex-wrap items-center gap-2">
@@ -1086,7 +1086,7 @@ export function TimelinePage({
                   {formatClockTimeWithSeconds(selectionStats.startTs, lang, bn)} –{' '}
                   {formatClockTimeWithSeconds(selectionStats.endTs, lang, bn)}
                 </span>
-                <span className="font-mono-num rounded-md bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-800 dark:bg-teal-950/60 dark:text-teal-200">
+                <span className="font-mono-num rounded-md bg-[#D5FA42]/18 px-2 py-0.5 text-xs font-semibold text-[#0B1919] dark:bg-[#D5FA42]/16 dark:text-[#D5FA42]">
                   {interpolate(t.selectionMinutes, {
                     m: formatDigits(
                       selectionStats.totalSec >= 60
@@ -1188,20 +1188,20 @@ export function TimelinePage({
               </p>
             </div>
 
-            <div className="rounded-xl border border-blue-200/70 bg-blue-50/55 p-3.5 dark:border-blue-900/60 dark:bg-blue-950/25">
+            <div className="rounded-xl border border-lime-300/70 bg-lime-50/55 p-3.5 dark:border-[#D5FA42]/30 dark:bg-[#D5FA42]/10">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-medium text-blue-800 dark:text-blue-300">
-                  <span className="h-2 w-2 rounded-full bg-blue-600 dark:bg-blue-400" />
+                <span className="inline-flex items-center gap-1.5 font-medium text-lime-800 dark:text-[#D5FA42]">
+                  <span className="h-2 w-2 rounded-full bg-lime-500 dark:bg-[#D5FA42]" />
                   {t.legendBreak}
                 </span>
-                <span className="font-mono-num font-semibold text-blue-700 dark:text-blue-400">
+                <span className="font-mono-num font-semibold text-lime-700 dark:text-[#D5FA42]">
                   {formatDigits(Math.round(selectionStats.breakPct), lang, bn)}%
                 </span>
               </div>
-              <p className="font-mono-num mt-1.5 text-lg font-semibold text-blue-800 dark:text-blue-300">
+              <p className="font-mono-num mt-1.5 text-lg font-semibold text-lime-800 dark:text-[#D5FA42]">
                 {formatDurationPrecise(selectionStats.breakSec, lang, bn)}
               </p>
-              <p className="font-mono-num mt-0.5 text-[11px] text-blue-700/80 dark:text-blue-400/80">
+              <p className="font-mono-num mt-0.5 text-[11px] text-lime-700/80 dark:text-[#A5BFBC]">
                 {interpolate(t.selectionMinutes, {
                   m: formatDigits((selectionStats.breakSec / 60).toFixed(1).replace(/\.0$/, ''), lang, bn),
                 })}
@@ -1211,23 +1211,23 @@ export function TimelinePage({
 
           {/* Proportional Distribution Strip */}
           <div className="mt-3.5">
-            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100 timeline-off-pattern dark:bg-slate-800">
+            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100 timeline-off-pattern dark:bg-[#0B1919]">
               {selectionStats.activePct > 0 && (
                 <div
                   style={{ width: `${selectionStats.activePct}%` }}
-                  className="bg-emerald-600 dark:bg-emerald-500"
+                  className="bg-[#008477] dark:bg-[#60E5C6]"
                 />
               )}
               {selectionStats.idlePct > 0 && (
                 <div
                   style={{ width: `${selectionStats.idlePct}%` }}
-                  className="bg-slate-400 dark:bg-slate-500"
+                  className="bg-slate-400 dark:bg-[#A5BFBC]/45"
                 />
               )}
               {selectionStats.breakPct > 0 && (
                 <div
                   style={{ width: `${selectionStats.breakPct}%` }}
-                  className="bg-blue-600 dark:bg-blue-500"
+                  className="bg-lime-500 dark:bg-[#D5FA42]"
                 />
               )}
             </div>

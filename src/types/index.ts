@@ -61,6 +61,7 @@ export interface AppSettings {
   appCategories?: Record<string, AppCategory>;
   appDailyLimits?: Record<string, number>;
   nightGuard?: NightGuardSettings;
+  quietDuringGaming?: boolean;
 }
 
 export interface Reminder {
@@ -127,6 +128,7 @@ export interface ActiveAppInfo {
   appName: string;
   processName: string;
   windowTitle: string;
+  exePath?: string;
   iconDataUrl?: string;
 }
 
@@ -146,6 +148,7 @@ export interface DeskWellData {
   sessions: Session[];
   appSessions?: AppUsageSession[];
   appIcons?: Record<string, string>;
+  customAppIcons?: Record<string, string>;
   sessionTags?: SessionTag[];
   dailyStats: Record<string, DailyStats>;
   lastTickTs: number;
@@ -260,6 +263,7 @@ export interface DeskWellDesktopBridge {
   getIdleTimeSeconds: () => Promise<number>;
   getSystemUptimeSeconds: () => Promise<number>;
   getActiveApp?: () => Promise<ActiveAppInfo | null>;
+  getExeIcon?: (exePath: string) => Promise<string | null>;
   getAutoStart: () => Promise<boolean>;
   setAutoStart: (enabled: boolean) => Promise<boolean>;
   getStorageInfo?: () => Promise<DesktopStorageInfo>;

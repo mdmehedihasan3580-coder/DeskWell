@@ -80,35 +80,35 @@ export function ReminderModal({
 
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-md"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1919]/75 p-4 backdrop-blur-[2px]"
         role="dialog"
         aria-modal="true"
         aria-label={activeBreak.title}
       >
-        <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-200/80 bg-white/95 p-6 text-center shadow-2xl backdrop-blur-xl animate-gentle-pop dark:border-slate-800/80 dark:bg-[#101917]/95 sm:p-8">
-          <p className="text-xs font-semibold text-teal-700 dark:text-teal-300">
+        <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-xl animate-gentle-pop dark:border-[#25413E] dark:bg-[#142B2A] sm:p-8">
+          <p className="text-xs font-semibold text-[#008477] dark:text-[#D5FA42]">
             {t.breakTitle}
           </p>
           <div className="relative my-7 flex items-center justify-center">
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute h-44 w-44 rounded-full bg-gradient-to-tr from-teal-400/25 via-sky-400/25 to-blue-500/25 blur-xl animate-breathe-halo"
+              className="pointer-events-none absolute h-44 w-44 rounded-full border border-[#008477]/15 bg-[#008477]/5 animate-breathe-halo dark:border-[#60E5C6]/20 dark:bg-[#60E5C6]/5"
             />
             <CountdownRing
               progress={progress}
               size={156}
               strokeWidth={8}
-              gradientColors={['#0D9488', '#2563EB']}
+              colorClass="stroke-[#9DC211] dark:stroke-[#D5FA42]"
             >
-              <span className="font-mono-num text-3xl font-semibold text-slate-900 dark:text-slate-50">
+              <span className="font-mono-num text-3xl font-semibold text-[#0B1919] dark:text-[#F5FAF9]">
                 {formatMS(remainingSec, lang, bn)}
               </span>
-              <span className="mt-1 text-xs font-medium text-teal-700 dark:text-teal-300">
+              <span className="mt-1 text-xs font-medium text-[#008477] dark:text-[#D5FA42]">
                 {breathPhase}
               </span>
             </CountdownRing>
           </div>
-          <p className="mx-auto max-w-xs text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          <p className="mx-auto max-w-xs text-sm leading-relaxed text-slate-600 dark:text-[#A5BFBC]">
             {activeBreak.message}
           </p>
 
@@ -117,12 +117,12 @@ export function ReminderModal({
               {STRETCH_EXERCISES.slice(0, 2).map((ex) => (
                 <div
                   key={ex.id}
-                  className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900/70"
+                  className="rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-[#25413E] dark:bg-[#0F2120]"
                 >
-                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                  <p className="text-xs font-semibold text-[#0B1919] dark:text-[#F5FAF9]">
                     {lang === 'bn' ? ex.areaBn : ex.areaEn} · {lang === 'bn' ? ex.titleBn : ex.titleEn}
                   </p>
-                  <p className="mt-1 text-xs leading-snug text-slate-500 dark:text-slate-400">
+                  <p className="mt-1 text-xs leading-snug text-slate-500 dark:text-[#A5BFBC]">
                     {lang === 'bn' ? ex.descBn : ex.descEn}
                   </p>
                 </div>
@@ -133,7 +133,7 @@ export function ReminderModal({
           <button
             type="button"
             onClick={onFinishBreak}
-            className="mt-7 inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-teal-600 px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
+            className="mt-7 inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#008477] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#006F64] dark:bg-[#60E5C6] dark:text-[#0B1919] dark:hover:bg-[#7CECD2]"
           >
             <Check className="h-4 w-4" />
             <span>{t.finishEarly}</span>
@@ -162,22 +162,15 @@ export function ReminderModal({
       ? primary.nameBn
       : primary.name;
 
-  // Soft pastel ambient top glow matched to the reminder type
-  const accentGlow = hasWater
-    ? 'from-blue-500/12 via-sky-400/6 to-transparent dark:from-blue-500/18 dark:via-sky-500/8'
-    : hasEye
-      ? 'from-cyan-500/12 via-teal-400/6 to-transparent dark:from-cyan-500/18 dark:via-teal-500/8'
-      : 'from-teal-500/12 via-emerald-400/6 to-transparent dark:from-teal-500/18 dark:via-emerald-500/8';
+  const isWaterOnly = hasWater && !isMerged;
 
-  const primaryBtnTone = hasWater
-    ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/20'
-    : 'bg-teal-600 hover:bg-teal-700 text-white shadow-sm shadow-teal-600/20 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400';
+  const primaryBtnTone = isWaterOnly
+    ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white dark:bg-[#0EA5E9] dark:text-[#0B1919] dark:hover:bg-[#38BDF8]'
+    : 'bg-[#008477] hover:bg-[#006F64] text-white dark:bg-[#60E5C6] dark:text-[#0B1919] dark:hover:bg-[#7CECD2]';
 
-  const emojiBg = hasWater
-    ? 'bg-blue-50 dark:bg-blue-500/15'
-    : hasEye
-      ? 'bg-sky-50 dark:bg-sky-500/15'
-      : 'bg-teal-50 dark:bg-teal-500/15';
+  const emojiBg = isWaterOnly
+    ? 'bg-[#0284C7]/12 ring-1 ring-[#0284C7]/25 dark:bg-[#38BDF8]/15 dark:ring-[#38BDF8]/30'
+    : 'bg-[#008477]/10 ring-1 ring-[#008477]/20 dark:bg-[#D5FA42]/12 dark:ring-[#D5FA42]/30';
 
   const friendlyHint = hasEye
     ? t.eyeRuleHint
@@ -191,28 +184,30 @@ export function ReminderModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/48 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1919]/75 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="reminder-modal-title"
     >
-      <div className="relative max-h-[90vh] w-full max-w-[400px] overflow-y-auto rounded-3xl border border-slate-200/80 bg-white/95 shadow-2xl backdrop-blur-xl animate-gentle-pop dark:border-slate-800/80 dark:bg-[#101917]/95">
-        {/* Subtle soft header tint */}
+      <div className="relative max-h-[90vh] w-full max-w-[400px] overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-xl animate-gentle-pop dark:border-[#25413E] dark:bg-[#142B2A]">
+        {/* Crisp top accent hairline */}
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b ${accentGlow}`}
+          className={`h-1 w-full ${
+            isWaterOnly ? 'bg-[#0284C7] dark:bg-[#38BDF8]' : 'bg-[#008477] dark:bg-[#D5FA42]'
+          }`}
         />
 
         {justDone ? (
           /* Calm, subtle completion checkmark (closes cleanly after 650ms) */
           <div className="relative flex flex-col items-center justify-center px-6 py-12 text-center animate-gentle-pop">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#008477]/15 text-[#008477] dark:bg-[#D5FA42]/18 dark:text-[#D5FA42]">
               <Check className="h-7 w-7 stroke-[2.5]" />
             </div>
-            <p className="mt-4 text-lg font-semibold text-slate-900 dark:text-slate-50">
+            <p className="mt-4 text-lg font-semibold text-[#0B1919] dark:text-[#F5FAF9]">
               {t.doneConfirmTitle}
             </p>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-sm text-slate-500 dark:text-[#A5BFBC]">
               {t.doneConfirmSub}
             </p>
           </div>

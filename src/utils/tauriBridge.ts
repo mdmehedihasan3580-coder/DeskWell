@@ -42,6 +42,8 @@ export function installTauriDesktopBridge(): void {
     getIdleTimeSeconds: () => invoke<number>('get_idle_time').catch(() => 0),
     getSystemUptimeSeconds: () => invoke<number>('get_uptime').catch(() => 0),
     getActiveApp: () => invoke<ActiveAppInfo | null>('get_active_app').catch(() => null),
+    getExeIcon: (exePath: string) =>
+      invoke<string | null>('get_exe_icon', { exePath }).catch(() => null),
     getAutoStart: () => invoke<boolean>('get_autostart').catch(() => false),
     setAutoStart: (enabled: boolean) =>
       invoke<boolean>('set_autostart', { enabled: Boolean(enabled) }).catch(() => false),
@@ -83,9 +85,22 @@ export function installTauriDesktopBridge(): void {
         unlisten?.();
       };
     },
-    showReminderPopup: () => {
-      // Zero extra WebView2 overhead: surface main window cleanly on reminder alerts
-      void invoke('show_reminder_window');
+    showReminderPopup: (payload) => {
+      // Notification-only delivery: never force-open or focus the main DeskWell window
+      const title = `${payload.emoji ? `${payload.emoji} ` : ''}${payload.title || payload.brandName}`.trim();
+      const body =
+        payload.items && payload.items.length > 0
+          ? payload.items.map((it) => `${it.emoji} ${it.label}`.trim()).join(' · ')
+          : payload.hint || payload.meta || payload.brandName;
+      void invoke('show_native_notification', { title, body }).catch(() => {
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try {
+            new Notification(title, { body, tag: 'deskwell-reminder' });
+          } catch {
+            // Ignore WebView notification restriction
+          }
+        }
+      });
     },
     hideReminderPopup: () => {},
   };

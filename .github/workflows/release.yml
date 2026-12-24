@@ -479,7 +479,7 @@ jobs:
           - Both **Electron** (\`DeskWell-Setup/Portable\`) and **Rust / Tauri v2** (\`DeskWell-Rust-Setup/Portable\`) can be installed side-by-side (separate app IDs).
           - Runs quietly in the **system tray** when closed so screen-time tracking continues uninterrupted.
           - First launch in Electron automatically enables **Start automatically with PC** (toggle anytime by right-clicking the tray icon in either version).
-          - Uses **OS-wide idle & active-app detection** (Electron \`powerMonitor\` / Rust native Win32 APIs), with **1,188 categorized offline SVG app icons**.
+          - Uses **OS-wide idle & active-app detection** (Electron \`powerMonitor\` / Rust native Win32 APIs), with **1,198 categorized offline SVG app icons**.
 
           ## Android Installation & Notes
           - **Status**: ${AND_SIGN_EN}
