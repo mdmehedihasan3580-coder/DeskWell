@@ -132,17 +132,29 @@ if ($env:LOCALAPPDATA) {
 
 foreach ($d in ($appDirs | Select-Object -Unique)) {
   if (Test-Path -LiteralPath $d) {
-    Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue
+    for ($i = 0; $i -lt 5; $i++) {
+      Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue
+      if (-not (Test-Path -LiteralPath $d)) { break }
+      Start-Sleep -Milliseconds 500
+    }
   }
 }
 
-# Remove any auto-start Run registry values
-$runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-foreach ($name in @("DeskWell", "electron.app.DeskWell", "com.deskwell.app")) {
-  Remove-ItemProperty -Path $runKey -Name $name -ErrorAction SilentlyContinue
+# Remove any auto-start Run & StartupApproved registry values
+foreach ($regKey in @(
+  "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run",
+  "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+)) {
+  foreach ($name in @("DeskWell", "electron.app.DeskWell", "com.deskwell.app")) {
+    Remove-ItemProperty -Path $regKey -Name $name -ErrorAction SilentlyContinue
+  }
 }
 
 # Optionally remove portable executable after app exit
 if (-not [string]::IsNullOrWhiteSpace($DeleteExePath) -and (Test-Path -LiteralPath $DeleteExePath)) {
-  Remove-Item -LiteralPath $DeleteExePath -Force -ErrorAction SilentlyContinue
+  for ($i = 0; $i -lt 5; $i++) {
+    Remove-Item -LiteralPath $DeleteExePath -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $DeleteExePath)) { break }
+    Start-Sleep -Milliseconds 500
+  }
 }

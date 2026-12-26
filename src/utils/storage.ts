@@ -58,6 +58,7 @@ export function createDefaultSettings(): AppSettings {
       enabled: true,
       start: '09:00',
       end: '18:00',
+      days: [0, 1, 2, 3, 4, 5, 6],
     },
     dailyScreenLimitHours: 8,
     screenLimitEnabled: true,
@@ -82,6 +83,11 @@ export function createDefaultSettings(): AppSettings {
       endTime: '06:00',
       eyeIntervalMinutes: 15,
     },
+    bedtimeReminder: {
+      enabled: false,
+      time: '23:30',
+    },
+    quietDuringFullscreenOrMeetings: true,
   };
 }
 
@@ -209,6 +215,17 @@ export function migrateData(raw: unknown): DeskWellData {
     workingHours: {
       ...base.settings.workingHours,
       ...(rawSettings.workingHours ?? {}),
+      days:
+        Array.isArray(rawSettings.workingHours?.days) &&
+        rawSettings.workingHours.days.length > 0
+          ? Array.from(
+              new Set(
+                rawSettings.workingHours.days.filter(
+                  (d): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6
+                )
+              )
+            )
+          : [0, 1, 2, 3, 4, 5, 6],
     },
     dailyGoals: {
       ...base.settings.dailyGoals,
@@ -235,6 +252,18 @@ export function migrateData(raw: unknown): DeskWellData {
           ? Math.max(5, Math.min(60, Math.round(rawSettings.nightGuard.eyeIntervalMinutes)))
           : 15,
     },
+    bedtimeReminder: {
+      enabled: Boolean(rawSettings.bedtimeReminder?.enabled),
+      time:
+        typeof rawSettings.bedtimeReminder?.time === 'string' &&
+        /^\d{2}:\d{2}$/.test(rawSettings.bedtimeReminder.time)
+          ? rawSettings.bedtimeReminder.time
+          : '23:30',
+    },
+    quietDuringFullscreenOrMeetings:
+      typeof rawSettings.quietDuringFullscreenOrMeetings === 'boolean'
+        ? rawSettings.quietDuringFullscreenOrMeetings
+        : true,
   };
 
   // Default existing installs using legacy 'system' (or missing) theme to dark mode once

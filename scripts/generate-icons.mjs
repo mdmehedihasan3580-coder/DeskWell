@@ -180,86 +180,112 @@ function blendOver(rgba, idx, r, g, b, a) {
   rgba[idx + 3] = Math.round(outA * 255);
 }
 
+// Exact DeskWell Jade logo geometry from public/logo.svg (viewBox="0 0 100 100")
+// <rect x="0" y="0" width="100" height="100" rx="0" fill="#008477"/>
+// <path d="M36 23.8418 A31 31 0 1 0 64 23.8418 M32 40 L50 51.5 L68 40 M50 51.5 V67"
+//       fill="none" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+// <circle cx="50" cy="20" r="6.75" fill="#D5FA42"/>
+const ARC_CX = 50;
+const ARC_CY = 51.5;
+const ARC_R = 31;
+const ARC_HALF_STROKE = 3.25;
+const ARC_END_Y = 23.8418;
+const ARC_GAP_HALF_ANGLE = Math.atan2(14, ARC_CY - ARC_END_Y);
+const DOT_CX = 50;
+const DOT_CY = 20;
+const DOT_R = 6.75;
+
+function sampleLogoPixel(px, py, aa, roundMask) {
+  // Background alpha (full-bleed square matching rx="0", or circle for Android round icon)
+  let bgAlpha = 1;
+  if (roundMask) {
+    const bd = Math.hypot(px - 50, py - 50) - 50;
+    bgAlpha = 1 - smoothstep(-aa, aa, bd);
+    if (bgAlpha <= 0) return [0, 0, 0, 0];
+  }
+
+  // Start with solid #008477 brand jade background
+  let r = 0;
+  let g = 132;
+  let b = 119;
+
+  // Open circular arc: M36 23.8418 A31 31 0 1 0 64 23.8418 (round caps)
+  const ux = px - ARC_CX;
+  const uy = py - ARC_CY;
+  const thetaFromTop = Math.atan2(Math.abs(ux), -uy);
+  let dArc;
+  if (thetaFromTop >= ARC_GAP_HALF_ANGLE) {
+    dArc = Math.abs(Math.hypot(ux, uy) - ARC_R);
+  } else {
+    dArc = Math.min(
+      Math.hypot(px - 36, py - ARC_END_Y),
+      Math.hypot(px - 64, py - ARC_END_Y)
+    );
+  }
+
+  // Inner Y/chevron path: M32 40 L50 51.5 L68 40 M50 51.5 V67 (round caps & join)
+  const dSeg1 = distToSegment(px, py, 32, 40, 50, 51.5);
+  const dSeg2 = distToSegment(px, py, 50, 51.5, 68, 40);
+  const dSeg3 = distToSegment(px, py, 50, 51.5, 50, 67);
+
+  const dWhite = Math.min(dArc, dSeg1, dSeg2, dSeg3) - ARC_HALF_STROKE;
+  const whiteAlpha = 1 - smoothstep(-aa, aa, dWhite);
+  if (whiteAlpha > 0) {
+    r = r + (255 - r) * whiteAlpha;
+    g = g + (255 - g) * whiteAlpha;
+    b = b + (255 - b) * whiteAlpha;
+  }
+
+  // Top lime accent circle: cx=50, cy=20, r=6.75, fill=#D5FA42
+  const dDot = Math.hypot(px - DOT_CX, py - DOT_CY) - DOT_R;
+  const dotAlpha = 1 - smoothstep(-aa, aa, dDot);
+  if (dotAlpha > 0) {
+    r = r + (213 - r) * dotAlpha;
+    g = g + (250 - g) * dotAlpha;
+    b = b + (66 - b) * dotAlpha;
+  }
+
+  return [r, g, b, bgAlpha];
+}
+
 /**
- * Renders the DeskWell emblem at the given pixel size.
+ * Renders the official DeskWell Jade emblem at the given pixel size.
  * @param {number} size
  * @param {boolean} roundMask When true, clips to a circle (Android round launcher icon)
  */
 function renderIconRgba(size, roundMask = false) {
   const rgba = Buffer.alloc(size * size * 4);
-  const aa = 1.6 / size; // normalized anti-aliasing width
+  // 4x4 supersampling already anti-aliases; keep SDF edge tight so 16px/32px stay crisp
+  const samples = size <= 64 ? 4 : 2;
+  const aa = 10 / size;
+  const invTotal = 1 / (samples * samples);
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      // Normalized coordinates [-0.5, 0.5]
-      const u = (x + 0.5) / size - 0.5;
-      const v = (y + 0.5) / size - 0.5;
-      const idx = (y * size + x) * 4;
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
+      let sumA = 0;
 
-      // 1. Background badge (rounded square or circle)
-      const bgDist = roundMask
-        ? Math.hypot(u, v) - 0.465
-        : sdRoundRect(u, v, 0.46, 0.46, 0.14);
-      const bgAlpha = 1 - smoothstep(-aa, aa, bgDist);
-      if (bgAlpha <= 0) continue;
-
-      // Diagonal teal -> emerald -> sky gradient
-      const gradT = clamp((u + 0.5) * 0.58 + (v + 0.5) * 0.42);
-      const baseR = lerp(13, 2, gradT);   // #0d9488 -> #0284c7
-      const baseG = lerp(148, 132, gradT);
-      const baseB = lerp(136, 199, gradT);
-
-      // Soft top-left inner glow for modern depth
-      const glowD = Math.hypot(u + 0.18, v + 0.22);
-      const glow = Math.pow(clamp(1 - glowD / 0.65), 2) * 0.22;
-      const r = clamp(baseR + 120 * glow, 0, 255);
-      const g = clamp(baseG + 140 * glow, 0, 255);
-      const b = clamp(baseB + 115 * glow, 0, 255);
-      blendOver(rgba, idx, r, g, b, bgAlpha);
-
-      // 2. Subtle frosted inner ring backdrop
-      const discDist = Math.hypot(u, v) - 0.285;
-      const discAlpha = (1 - smoothstep(-aa, aa, discDist)) * 0.14;
-      blendOver(rgba, idx, 255, 255, 255, discAlpha);
-
-      // 3. Outer white wellness clock ring (with a small modern gap at top-right for the accent drop)
-      const ringRadius = 0.245;
-      const ringThick = 0.04;
-      const distC = Math.hypot(u, v);
-      const angle = Math.atan2(v, u); // -PI..PI
-      const gapCenter = -Math.PI * 0.26;
-      const angleDiff = Math.abs(Math.atan2(Math.sin(angle - gapCenter), Math.cos(angle - gapCenter)));
-      const inGap = angleDiff < 0.34;
-      if (!inGap) {
-        const ringDist = Math.abs(distC - ringRadius) - ringThick / 2;
-        const ringAlpha = 1 - smoothstep(-aa, aa, ringDist);
-        blendOver(rgba, idx, 255, 255, 255, ringAlpha * 0.96);
+      for (let sy = 0; sy < samples; sy++) {
+        const py = ((y + (sy + 0.5) / samples) / size) * 100;
+        for (let sx = 0; sx < samples; sx++) {
+          const px = ((x + (sx + 0.5) / samples) / size) * 100;
+          const [sr, sg, sb, sa] = sampleLogoPixel(px, py, aa, roundMask);
+          sumR += sr * sa;
+          sumG += sg * sa;
+          sumB += sb * sa;
+          sumA += sa;
+        }
       }
 
-      // 4. Rounded cap on ring gap edges for crisp polish
-      const cap1Angle = gapCenter - 0.34;
-      const cap2Angle = gapCenter + 0.34;
-      const cap1D = Math.hypot(u - Math.cos(cap1Angle) * ringRadius, v - Math.sin(cap1Angle) * ringRadius) - ringThick / 2;
-      const cap2D = Math.hypot(u - Math.cos(cap2Angle) * ringRadius, v - Math.sin(cap2Angle) * ringRadius) - ringThick / 2;
-      blendOver(rgba, idx, 255, 255, 255, (1 - smoothstep(-aa, aa, Math.min(cap1D, cap2D))) * 0.96);
-
-      // 5. Clock hands (12:00 upward + 2:10 friendly balance angle)
-      const h1 = distToSegment(u, v, 0, 0, 0, -0.14) - 0.022;
-      const h2 = distToSegment(u, v, 0, 0, 0.095, 0.055) - 0.021;
-      const handsAlpha = 1 - smoothstep(-aa, aa, Math.min(h1, h2));
-      blendOver(rgba, idx, 255, 255, 255, handsAlpha * 0.98);
-
-      // Center pivot dot
-      const dotD = Math.hypot(u, v) - 0.032;
-      blendOver(rgba, idx, 255, 255, 255, 1 - smoothstep(-aa, aa, dotD));
-
-      // 6. Fresh sky/mint hydration droplet dot sitting in the top-right ring gap
-      const dropX = Math.cos(gapCenter) * ringRadius;
-      const dropY = Math.sin(gapCenter) * ringRadius;
-      const dropD = Math.hypot(u - dropX, v - dropY) - 0.044;
-      blendOver(rgba, idx, 167, 243, 208, 1 - smoothstep(-aa, aa, dropD)); // #a7f3d0 mint glow
-      const dropInnerD = Math.hypot(u - dropX, v - dropY) - 0.024;
-      blendOver(rgba, idx, 255, 255, 255, (1 - smoothstep(-aa, aa, dropInnerD)) * 0.75);
+      const idx = (y * size + x) * 4;
+      const outA = sumA * invTotal;
+      if (outA <= 0) continue;
+      rgba[idx] = Math.round(clamp(sumR / sumA, 0, 255));
+      rgba[idx + 1] = Math.round(clamp(sumG / sumA, 0, 255));
+      rgba[idx + 2] = Math.round(clamp(sumB / sumA, 0, 255));
+      rgba[idx + 3] = Math.round(clamp(outA * 255, 0, 255));
     }
   }
 

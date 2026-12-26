@@ -622,6 +622,16 @@ export function DashboardPage({
           </p>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             {formatDigits(todayStats.waterCount * settings.glassSizeMl, lang, bn)} {t.mlUnit}
+            <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
+            <span className="font-mono-num whitespace-nowrap font-medium text-[#0284C7] dark:text-[#38BDF8]">
+              {formatDigits(
+                ((todayStats.waterCount * settings.glassSizeMl) / 1000).toFixed(2),
+                lang,
+                bn
+              )}{' '}
+              / {formatDigits(((waterGoal * settings.glassSizeMl) / 1000).toFixed(2), lang, bn)}{' '}
+              {lang === 'bn' ? 'লি.' : 'L'}
+            </span>
           </p>
 
           {/* Interactive mini glass array (tap any glass to set exact count, or tap last filled to undo) */}

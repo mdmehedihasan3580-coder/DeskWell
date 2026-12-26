@@ -2,11 +2,56 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
+
+struct TrayAutoStartItem(Mutex<Option<CheckMenuItem<tauri::Wry>>>);
+
+fn autostart_state_path(app: &AppHandle) -> PathBuf {
+    default_data_dir(app).join(".autostart-initialized")
+}
+
+fn read_autostart_pref(app: &AppHandle) -> Option<(bool, String)> {
+    let raw = fs::read_to_string(autostart_state_path(app)).ok()?;
+    let mut enabled: Option<bool> = None;
+    let mut exe = String::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if let Some(val) = trimmed.strip_prefix("enabled=") {
+            enabled = Some(val.eq_ignore_ascii_case("true"));
+        } else if let Some(val) = trimmed.strip_prefix("exe=") {
+            exe = val.to_string();
+        } else if trimmed == "1" && enabled.is_none() {
+            // Backwards compatibility with legacy marker file
+            enabled = Some(true);
+        }
+    }
+    enabled.map(|e| (e, exe))
+}
+
+fn write_autostart_pref(app: &AppHandle, enabled: bool) {
+    let data_dir = default_data_dir(app);
+    let _ = fs::create_dir_all(&data_dir);
+    let exe = std::env::current_exe()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let body = format!("enabled={}\nexe={}\n", if enabled { "true" } else { "false" }, exe);
+    let _ = fs::write(autostart_state_path(app), body);
+}
+
+fn sync_tray_autostart_checkbox(app: &AppHandle, checked: bool) {
+    if let Some(state) = app.try_state::<TrayAutoStartItem>() {
+        if let Ok(guard) = state.0.lock() {
+            if let Some(item) = guard.as_ref() {
+                let _ = item.set_checked(checked);
+            }
+        }
+    }
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,13 +129,118 @@ fn default_data_dir(app: &AppHandle) -> PathBuf {
         .unwrap_or_else(|_| std::env::temp_dir().join("DeskWellRust"))
 }
 
+#[cfg(windows)]
+fn encode_utf16le_base64(input: &str) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut bytes = Vec::with_capacity(input.len() * 2);
+    for unit in input.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3f) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+#[cfg(windows)]
+fn parse_uninstall_string(raw: &str) -> Option<PathBuf> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let path_str = if let Some(rest) = trimmed.strip_prefix('"') {
+        rest.split('"').next()?
+    } else if let Some(idx) = trimmed.to_ascii_lowercase().find(".exe") {
+        &trimmed[..idx + 4]
+    } else {
+        trimmed.split_whitespace().next()?
+    };
+    let candidate = PathBuf::from(path_str.trim());
+    if candidate.exists() {
+        Some(candidate)
+    } else {
+        None
+    }
+}
+
+#[cfg(windows)]
+fn query_uninstall_registry() -> Option<PathBuf> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let keys = [
+        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\DeskWell (Rust)",
+        r"HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\DeskWell (Rust)",
+        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\com.deskwell.rust",
+    ];
+    for key in keys {
+        let output = std::process::Command::new("reg.exe")
+            .args(["query", key, "/v", "UninstallString"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+        if let Ok(out) = output {
+            if out.status.success() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                for line in text.lines() {
+                    if line.contains("UninstallString") {
+                        if let Some(pos) = line.find("REG_") {
+                            let after_type = &line[pos..];
+                            if let Some(ws) = after_type.find(char::is_whitespace) {
+                                let value = after_type[ws..].trim();
+                                if let Some(p) = parse_uninstall_string(value) {
+                                    return Some(p);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 fn find_windows_uninstaller() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?;
-    for name in ["uninstall.exe", "Uninstall DeskWell (Rust).exe"] {
-        let candidate = dir.join(name);
-        if candidate.exists() {
-            return Some(candidate);
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            for name in ["uninstall.exe", "Uninstall DeskWell (Rust).exe", "Uninstall DeskWell.exe"] {
+                let candidate = dir.join(name);
+                if candidate.exists() {
+                    return Some(candidate);
+                }
+            }
+            if let Ok(entries) = fs::read_dir(dir) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if let Some(fname) = path.file_name().and_then(|n| n.to_str()) {
+                        let lower = fname.to_ascii_lowercase();
+                        if lower.starts_with("uninstall") && lower.ends_with(".exe") && path.exists() {
+                            return Some(path);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        if let Some(reg_path) = query_uninstall_registry() {
+            return Some(reg_path);
         }
     }
     None
@@ -416,7 +566,10 @@ fn set_autostart(app: AppHandle, enabled: bool) -> bool {
     } else {
         mgr.disable()
     };
-    mgr.is_enabled().unwrap_or(false)
+    let actual = mgr.is_enabled().unwrap_or(false);
+    write_autostart_pref(&app, actual);
+    sync_tray_autostart_checkbox(&app, actual);
+    actual
 }
 
 #[tauri::command]
@@ -541,48 +694,193 @@ fn get_uninstall_info(app: AppHandle) -> UninstallInfo {
 fn uninstall_app(app: AppHandle) -> UninstallResult {
     #[cfg(windows)]
     {
-        let _ = app.autolaunch().disable();
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+
+        let app_pid = std::process::id();
         let data_dir = default_data_dir(&app);
+        let config_dir = app.path().app_config_dir().ok();
+        let exe_path = std::env::current_exe().ok();
+
+        let escape_ps = |s: &str| s.replace('\'', "''");
+        let safe_data = escape_ps(&data_dir.to_string_lossy());
+        let safe_config = config_dir
+            .as_ref()
+            .map(|p| escape_ps(&p.to_string_lossy()))
+            .unwrap_or_default();
+        let safe_exe = exe_path
+            .as_ref()
+            .map(|p| escape_ps(&p.to_string_lossy()))
+            .unwrap_or_default();
+
+        // Always set cwd to %TEMP% so the spawned PowerShell process never locks the install folder
+        let spawn_detached_ps = |script: &str| -> std::io::Result<std::process::Child> {
+            let encoded = encode_utf16le_base64(script);
+            std::process::Command::new("powershell.exe")
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-EncodedCommand",
+                    &encoded,
+                ])
+                .current_dir(std::env::temp_dir())
+                .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
+                .spawn()
+        };
 
         if let Some(uninstaller) = find_windows_uninstaller() {
-            let launched = std::process::Command::new(uninstaller).spawn();
-            if launched.is_ok() {
+            let safe_uninst = escape_ps(&uninstaller.to_string_lossy());
+            let script = format!(
+                r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$appPid = {pid}
+$uninst = '{uninst}'
+$exe = '{exe}'
+$dataDirs = @('{data}', '{cfg}', "$env:LOCALAPPDATA\com.deskwell.rust", "$env:APPDATA\com.deskwell.rust", "$env:LOCALAPPDATA\DeskWell (Rust)", "$env:APPDATA\DeskWell (Rust)") | Where-Object {{ -not [string]::IsNullOrWhiteSpace($_) }} | Select-Object -Unique
+try {{ Wait-Process -Id $appPid -Timeout 15 -ErrorAction SilentlyContinue }} catch {{}}
+Start-Sleep -Milliseconds 400
+$proc = $null
+try {{ $proc = Start-Process -FilePath $uninst -WorkingDirectory $env:TEMP -PassThru -ErrorAction Stop }} catch {{}}
+if (-not $proc) {{
+  try {{ $proc = Start-Process -FilePath $uninst -WorkingDirectory $env:TEMP -Verb RunAs -PassThru -ErrorAction Stop }} catch {{}}
+}}
+if ($proc) {{
+  try {{ $proc.WaitForExit() }} catch {{}}
+}}
+# NSIS copies itself to %TEMP%\~nsu.tmp\Au_.exe and exits the stub immediately.
+# Poll until both the EXE is gone (completed) or no uninstaller process remains (canceled).
+$idlePolls = 0
+for ($tick = 0; $tick -lt 180; $tick++) {{
+  Start-Sleep -Seconds 1
+  if ($exe -and -not (Test-Path -LiteralPath $exe)) {{
+    Start-Sleep -Milliseconds 1500
+    break
+  }}
+  $running = Get-Process -ErrorAction SilentlyContinue | Where-Object {{
+    $_.ProcessName -match '^Au_' -or $_.ProcessName -match '^uninstall'
+  }}
+  if (-not $running) {{
+    $idlePolls++
+    if ($idlePolls -ge 3) {{ break }}
+  }} else {{
+    $idlePolls = 0
+  }}
+}}
+# Wipe leftovers ONLY if the uninstaller actually removed the installed executable
+if ($exe -and -not (Test-Path -LiteralPath $exe)) {{
+  foreach ($reg in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run')) {{
+    foreach ($n in @('DeskWell (Rust)', 'com.deskwell.rust', 'deskwell-rust')) {{
+      Remove-ItemProperty -Path $reg -Name $n -ErrorAction SilentlyContinue
+    }}
+  }}
+  foreach ($d in $dataDirs) {{
+    if (Test-Path -LiteralPath $d) {{
+      for ($i = 0; $i -lt 6; $i++) {{
+        Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue
+        if (-not (Test-Path -LiteralPath $d)) {{ break }}
+        Start-Sleep -Milliseconds 600
+      }}
+    }}
+  }}
+  $parent = Split-Path -Parent $exe
+  if ($parent -and (Test-Path -LiteralPath $parent)) {{
+    $rem = Get-ChildItem -LiteralPath $parent -Force -ErrorAction SilentlyContinue
+    if (-not $rem -or $rem.Count -eq 0) {{
+      Remove-Item -LiteralPath $parent -Force -ErrorAction SilentlyContinue
+    }}
+  }}
+}}
+"#,
+                pid = app_pid,
+                uninst = safe_uninst,
+                exe = safe_exe,
+                data = safe_data,
+                cfg = safe_config,
+            );
+
+            match spawn_detached_ps(&script) {
+                Ok(_) => {
+                    let app_clone = app.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(220));
+                        app_clone.exit(0);
+                    });
+                    return UninstallResult {
+                        ok: true,
+                        mode: Some("installer".into()),
+                        error: None,
+                    };
+                }
+                Err(_) => {
+                    // NEVER fall through to portable deletion when an uninstaller exists!
+                    return UninstallResult {
+                        ok: false,
+                        mode: None,
+                        error: Some("Could not launch the uninstaller. Please try uninstalling from Windows Settings > Apps.".into()),
+                    };
+                }
+            }
+        }
+
+        // Portable cleanup: disable auto-start, wait for exit, release WebView2 locks, remove data + registry + exe
+        let _ = app.autolaunch().disable();
+        if !safe_exe.is_empty() {
+            let script = format!(
+                r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$appPid = {pid}
+$exe = '{exe}'
+$dataDirs = @('{data}', '{cfg}', "$env:LOCALAPPDATA\com.deskwell.rust", "$env:APPDATA\com.deskwell.rust", "$env:LOCALAPPDATA\DeskWell (Rust)", "$env:APPDATA\DeskWell (Rust)") | Where-Object {{ -not [string]::IsNullOrWhiteSpace($_) }} | Select-Object -Unique
+try {{ Wait-Process -Id $appPid -Timeout 15 -ErrorAction SilentlyContinue }} catch {{}}
+Start-Sleep -Milliseconds 600
+foreach ($reg in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run')) {{
+  foreach ($n in @('DeskWell (Rust)', 'com.deskwell.rust', 'deskwell-rust')) {{
+    Remove-ItemProperty -Path $reg -Name $n -ErrorAction SilentlyContinue
+  }}
+}}
+# Stop any lingering WebView2 helper specifically using this app's data dir
+Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -ErrorAction SilentlyContinue |
+  Where-Object {{ $_.CommandLine -like '*com.deskwell.rust*' }} |
+  ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}
+Start-Sleep -Milliseconds 400
+foreach ($d in $dataDirs) {{
+  if (Test-Path -LiteralPath $d) {{
+    for ($i = 0; $i -lt 6; $i++) {{
+      Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue
+      if (-not (Test-Path -LiteralPath $d)) {{ break }}
+      Start-Sleep -Milliseconds 600
+    }}
+  }}
+}}
+if ($exe -and (Test-Path -LiteralPath $exe)) {{
+  for ($i = 0; $i -lt 6; $i++) {{
+    Remove-Item -LiteralPath $exe -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $exe)) {{ break }}
+    Start-Sleep -Milliseconds 600
+  }}
+}}
+"#,
+                pid = app_pid,
+                exe = safe_exe,
+                data = safe_data,
+                cfg = safe_config,
+            );
+
+            if spawn_detached_ps(&script).is_ok() {
                 let app_clone = app.clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(250));
+                    std::thread::sleep(std::time::Duration::from_millis(220));
                     app_clone.exit(0);
                 });
                 return UninstallResult {
                     ok: true,
-                    mode: Some("installer".into()),
+                    mode: Some("portable".into()),
                     error: None,
                 };
             }
-        }
-
-        // Portable cleanup: wait for exit, delete data directory & portable exe
-        if let Ok(exe_path) = std::env::current_exe() {
-            let safe_data = data_dir.to_string_lossy().replace('\'', "''");
-            let safe_exe = exe_path.to_string_lossy().replace('\'', "''");
-            let script = format!(
-                "Start-Sleep -Seconds 2; if (Test-Path -LiteralPath '{d}') {{ Remove-Item -LiteralPath '{d}' -Recurse -Force -ErrorAction SilentlyContinue }}; if (Test-Path -LiteralPath '{e}') {{ Remove-Item -LiteralPath '{e}' -Force -ErrorAction SilentlyContinue }}",
-                d = safe_data,
-                e = safe_exe
-            );
-            let _ = std::process::Command::new("powershell.exe")
-                .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
-                .spawn();
-
-            let app_clone = app.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(250));
-                app_clone.exit(0);
-            });
-            return UninstallResult {
-                ok: true,
-                mode: Some("portable".into()),
-                error: None,
-            };
         }
 
         UninstallResult {
@@ -639,6 +937,11 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     )?;
 
     let autostart_ref = autostart_i.clone();
+    if let Some(state) = app.try_state::<TrayAutoStartItem>() {
+        if let Ok(mut guard) = state.0.lock() {
+            *guard = Some(autostart_i.clone());
+        }
+    }
     let mut builder = TrayIconBuilder::new()
         .menu(&menu)
         .tooltip("DeskWell (Rust) — Ultra-light Screen-time & Health Companion")
@@ -658,6 +961,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 let next = !mgr.is_enabled().unwrap_or(false);
                 let _ = if next { mgr.enable() } else { mgr.disable() };
                 let actual = mgr.is_enabled().unwrap_or(false);
+                write_autostart_pref(app_handle, actual);
                 let _ = autostart_ref.set_checked(actual);
             }
             "quit" => {
@@ -686,6 +990,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
 fn main() {
     tauri::Builder::default()
+        .manage(TrayAutoStartItem(Mutex::new(None)))
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
@@ -700,21 +1005,38 @@ fn main() {
             }
         })
         .setup(|app| {
-            // Enable auto-start once on very first launch (respects later user toggles)
-            let data_dir = default_data_dir(app.handle());
-            let marker = data_dir.join(".autostart-initialized");
-            if !marker.exists() {
-                let _ = fs::create_dir_all(&data_dir);
-                let _ = app.autolaunch().enable();
-                let _ = fs::write(&marker, "1");
+            let handle = app.handle();
+            let current_exe = std::env::current_exe()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default();
+
+            match read_autostart_pref(handle) {
+                None => {
+                    // Enable auto-start once on very first launch; only record marker if registration succeeded
+                    if app.autolaunch().enable().is_ok() && app.autolaunch().is_enabled().unwrap_or(false) {
+                        write_autostart_pref(handle, true);
+                    }
+                }
+                Some((true, saved_exe)) => {
+                    // Refresh stale Run-key path if the app was moved or updated
+                    if !saved_exe.is_empty() && !saved_exe.eq_ignore_ascii_case(&current_exe) {
+                        if app.autolaunch().enable().is_ok() && app.autolaunch().is_enabled().unwrap_or(false) {
+                            write_autostart_pref(handle, true);
+                        }
+                    }
+                }
+                Some((false, _)) => {
+                    // User explicitly disabled auto-start; respect their choice
+                }
             }
-            // Hide main window on boot if started with --hidden
-            if std::env::args().any(|a| a == "--hidden") {
+
+            // Hide main window on boot if started with --hidden (case-insensitive)
+            if std::env::args().any(|a| a.eq_ignore_ascii_case("--hidden")) {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.hide();
                 }
             }
-            let _ = setup_tray(app.handle());
+            let _ = setup_tray(handle);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

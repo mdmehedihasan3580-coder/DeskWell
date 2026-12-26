@@ -283,11 +283,19 @@ export function parseTimeToMinutes(hhmm: string): number {
 }
 
 /**
- * Checks whether a timestamp falls within configured working hours.
+ * Checks whether a timestamp falls within configured working hours and optional active weekdays (0=Sun..6=Sat).
  * Handles overnight ranges (e.g. 22:00 - 06:00) cleanly.
  */
-export function isWithinWorkingHours(ts: number, start: string, end: string): boolean {
+export function isWithinWorkingHours(
+  ts: number,
+  start: string,
+  end: string,
+  days?: number[]
+): boolean {
   const d = new Date(ts);
+  if (Array.isArray(days) && days.length > 0 && !days.includes(d.getDay())) {
+    return false;
+  }
   const nowMin = d.getHours() * 60 + d.getMinutes();
   const startMin = parseTimeToMinutes(start);
   const endMin = parseTimeToMinutes(end);

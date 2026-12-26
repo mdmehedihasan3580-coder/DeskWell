@@ -71,6 +71,22 @@ const APP_POLL_GAP_MS = 90_000;
 const MERGE_WINDOW_MS = 120_000;
 // Keep rolling raw sessions for 45 days to stay well inside localStorage quotas
 const MAX_SESSION_DAYS = 45;
+const BEDTIME_STORAGE_KEY = 'deskwell_last_bedtime_date';
+
+const MEETING_APP_REGEX = /\b(zoom|microsoft teams|teams|webex|skype|gotomeeting|ciscocollabhost|bluejeans)\b/i;
+const MEETING_TITLE_REGEX =
+  /\b(google meet|meet\.google\.com|zoom meeting|teams meeting|microsoft teams|jitsi meet|whatsapp (voice|video)?\s*call|messenger call|discord call|webex meeting|huddle)\b/i;
+
+function isMeetingOrCallActive(appName?: string, processName?: string, windowTitle?: string): boolean {
+  const appText = `${appName ?? ''} ${processName ?? ''}`;
+  if (appText.trim() && MEETING_APP_REGEX.test(appText)) {
+    return true;
+  }
+  if (windowTitle && MEETING_TITLE_REGEX.test(windowTitle)) {
+    return true;
+  }
+  return false;
+}
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -266,6 +282,7 @@ export function useDeskWell() {
     appName: string;
     processName: string;
     windowTitle: string;
+    isFullscreen?: boolean;
     ts: number;
   } | null>(null);
   const notifiedAppLimitsRef = useRef<Set<string>>(new Set());
@@ -568,19 +585,79 @@ export function useDeskWell() {
           isWithinWorkingHours(
             now,
             next.settings.workingHours.start,
-            next.settings.workingHours.end
+            next.settings.workingHours.end,
+            next.settings.workingHours.days
           );
         const gamingQuiet =
           Boolean(next.settings.quietDuringGaming) &&
           Boolean(lastAppPollRef.current?.appName && isBundledGamingApp(lastAppPollRef.current.appName));
+        const fullscreenOrMeetingQuiet =
+          next.settings.quietDuringFullscreenOrMeetings !== false &&
+          Boolean(
+            lastAppPollRef.current?.isFullscreen ||
+              isMeetingOrCallActive(
+                lastAppPollRef.current?.appName,
+                lastAppPollRef.current?.processName,
+                lastAppPollRef.current?.windowTitle
+              )
+          );
         const canFire =
           next.settings.onboardingCompleted &&
           !next.settings.isPaused &&
           !next.settings.dnd.enabled &&
           !gamingQuiet &&
+          !fullscreenOrMeetingQuiet &&
           !isIdleRef.current &&
           !activeBreakRef.current &&
           inWorkingHours;
+
+        // Once-per-day Bedtime / Wind-Down reminder (gentle notification + toast within 2h window)
+        const bedtime = next.settings.bedtimeReminder;
+        if (
+          bedtime?.enabled &&
+          bedtime.time &&
+          next.settings.onboardingCompleted &&
+          !next.settings.isPaused &&
+          !next.settings.dnd.enabled &&
+          !fullscreenOrMeetingQuiet &&
+          !isIdleRef.current
+        ) {
+          const [bh, bm] = bedtime.time.split(':').map(Number);
+          if (!Number.isNaN(bh) && !Number.isNaN(bm)) {
+            const dNow = new Date(now);
+            const nowMin = dNow.getHours() * 60 + dNow.getMinutes();
+            const targetMin = bh * 60 + bm;
+            const diffMin = (nowMin - targetMin + 1440) % 1440;
+            if (diffMin >= 0 && diffMin < 120) {
+              const todayDateKey = getLocalDateKey(now);
+              let lastSent = '';
+              try {
+                lastSent = window.localStorage.getItem(BEDTIME_STORAGE_KEY) || '';
+              } catch {
+                lastSent = '';
+              }
+              if (lastSent !== todayDateKey) {
+                try {
+                  window.localStorage.setItem(BEDTIME_STORAGE_KEY, todayDateKey);
+                } catch {
+                  // Ignore storage errors
+                }
+                const lang = next.settings.language;
+                const title =
+                  lang === 'bn' ? '🌙 ঘুমানোর প্রস্তুতি নেওয়ার সময়' : '🌙 Time to Wind Down';
+                const body =
+                  lang === 'bn'
+                    ? 'আজকের কাজ গুছিয়ে নিন এবং চোখ ও মনকে বিশ্রাম দিন।'
+                    : 'Wrap up your screen time and give your eyes and mind calm rest.';
+                window.setTimeout(() => {
+                  playReminderSound('soft', next.settings.soundVolume, next.settings.soundMuted);
+                  notificationsRef.current.sendNotification(title, body);
+                  pushToastRef.current(title, 'teal');
+                }, 0);
+              }
+            }
+          }
+        }
 
         if (canFire && queueRef.current.length === 0) {
           const ng = next.settings.nightGuard;
@@ -823,7 +900,13 @@ export function useDeskWell() {
           );
         }
 
-        lastAppPollRef.current = { appName, processName, windowTitle, ts: now };
+        lastAppPollRef.current = {
+          appName,
+          processName,
+          windowTitle,
+          isFullscreen: Boolean(info.isFullscreen),
+          ts: now,
+        };
         setCurrentActiveApp((cur) =>
           cur && cur.appName === appName
             ? {
@@ -926,6 +1009,12 @@ export function useDeskWell() {
           ? { ...prev.settings.dailyGoals, ...patch.dailyGoals }
           : prev.settings.dailyGoals,
         dnd: patch.dnd ? { ...prev.settings.dnd, ...patch.dnd } : prev.settings.dnd,
+        bedtimeReminder: patch.bedtimeReminder
+          ? {
+              ...(prev.settings.bedtimeReminder ?? { enabled: false, time: '23:30' }),
+              ...patch.bedtimeReminder,
+            }
+          : prev.settings.bedtimeReminder,
       },
     }));
   }, []);
@@ -1604,7 +1693,12 @@ export function useDeskWell() {
   const inWorkingHoursNow = useMemo(
     () =>
       !data.settings.workingHours.enabled ||
-      isWithinWorkingHours(nowTs, data.settings.workingHours.start, data.settings.workingHours.end),
+      isWithinWorkingHours(
+        nowTs,
+        data.settings.workingHours.start,
+        data.settings.workingHours.end,
+        data.settings.workingHours.days
+      ),
     [data.settings.workingHours, nowTs]
   );
 

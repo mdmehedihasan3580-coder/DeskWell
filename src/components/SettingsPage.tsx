@@ -8,6 +8,7 @@ import {
   Grid2x2,
   Info,
   Laptop,
+  Maximize2,
   Moon,
   RotateCcw,
   Sparkles,
@@ -24,7 +25,7 @@ import {
   playReminderSound,
   playWaterPourSound,
 } from '../utils/sound';
-import { getLocalDateKey } from '../utils/time';
+import { formatDigits, getLocalDateKey } from '../utils/time';
 import { markBackupTimestamp, triggerDownload } from '../utils/storage';
 import { ConfirmDialog } from './ConfirmDialog';
 import { IconGalleryModal } from './IconGalleryModal';
@@ -82,7 +83,8 @@ export function SettingsPage({
   useEffect(() => {
     const bridge = window.deskwellDesktop;
     let active = true;
-    if (bridge?.getAutoStart) {
+    const refreshAutoStart = () => {
+      if (!bridge?.getAutoStart) return;
       bridge
         .getAutoStart()
         .then((val) => {
@@ -91,7 +93,9 @@ export function SettingsPage({
         .catch(() => {
           if (active) setAutoStartEnabled(false);
         });
-    }
+    };
+    refreshAutoStart();
+    window.addEventListener('focus', refreshAutoStart);
     if (bridge?.getAppVersion) {
       bridge
         .getAppVersion()
@@ -104,6 +108,7 @@ export function SettingsPage({
     }
     return () => {
       active = false;
+      window.removeEventListener('focus', refreshAutoStart);
     };
   }, []);
 
@@ -393,6 +398,11 @@ export function SettingsPage({
               }
               className="font-mono-num mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
             />
+            <span className="mt-1.5 block text-[11px] font-medium text-[#0284C7] dark:text-[#38BDF8]">
+              {lang === 'bn'
+                ? `${formatDigits(settings.dailyGoals.water, lang, settings.useBengaliNumerals)} × ${formatDigits(settings.glassSizeMl, lang, settings.useBengaliNumerals)} মি.লি. = ${formatDigits(((settings.dailyGoals.water * settings.glassSizeMl) / 1000).toFixed(2), lang, settings.useBengaliNumerals)} লিটার / দিন`
+                : `${settings.dailyGoals.water} × ${settings.glassSizeMl} ml = ${((settings.dailyGoals.water * settings.glassSizeMl) / 1000).toFixed(2)} L / day`}
+            </span>
           </label>
           <label className="block">
             <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -749,6 +759,125 @@ export function SettingsPage({
               }`}
             />
           </button>
+        </div>
+
+        {/* Fullscreen & Meeting Auto-Silent */}
+        <div className="mt-5 flex flex-wrap items-start justify-between gap-4 border-t border-slate-100 pt-5 dark:border-slate-800/80">
+          <div className="min-w-0 max-w-2xl">
+            <div className="flex items-center gap-2">
+              <Maximize2 className="h-4.5 w-4.5 text-teal-600 dark:text-teal-400" />
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {lang === 'bn'
+                  ? 'ফুলস্ক্রিন ও মিটিংয়ে সাইলেন্ট মোড'
+                  : 'Quiet in Fullscreen & Meetings'}
+              </h2>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              {lang === 'bn'
+                ? 'ফুলস্ক্রিন ভিডিও/প্রেজেন্টেশন অথবা মিটিং কল (Zoom, Teams, Google Meet, Webex) চালু থাকলে রিমাইন্ডার চুপচাপ অপেক্ষা করবে।'
+                : 'Silently holds reminders while a fullscreen window or active meeting app (Zoom, Teams, Google Meet, Webex) is in the foreground.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.quietDuringFullscreenOrMeetings !== false}
+            aria-label={
+              lang === 'bn'
+                ? 'ফুলস্ক্রিন ও মিটিংয়ে সাইলেন্ট মোড'
+                : 'Quiet in Fullscreen & Meetings'
+            }
+            onClick={() =>
+              onUpdateSettings({
+                quietDuringFullscreenOrMeetings:
+                  settings.quietDuringFullscreenOrMeetings === false,
+              })
+            }
+            className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+              settings.quietDuringFullscreenOrMeetings !== false
+                ? 'bg-[#D5FA42]'
+                : 'bg-slate-300 dark:bg-[#25413E]'
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 rounded-full shadow-xs transition-transform ${
+                settings.quietDuringFullscreenOrMeetings !== false
+                  ? 'translate-x-6 bg-[#0B1919]'
+                  : 'translate-x-1 bg-white'
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* Bedtime / Wind-Down Reminder */}
+        <div className="mt-5 border-t border-slate-100 pt-5 dark:border-slate-800/80">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 max-w-2xl">
+              <div className="flex items-center gap-2">
+                <Moon className="h-4.5 w-4.5 text-[#7C9A0C] dark:text-[#D5FA42]" />
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  {lang === 'bn'
+                    ? 'ঘুমানোর প্রস্তুতি রিমাইন্ডার'
+                    : 'Bedtime Wind-Down Reminder'}
+                </h2>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                {lang === 'bn'
+                  ? 'প্রতি রাতে নির্ধারিত সময়ে স্ক্রিন ছেড়ে বিশ্রাম নেওয়ার জন্য একবার শান্তভাবে মনে করিয়ে দেবে।'
+                  : 'Sends one gentle notification each night when it is time to wrap up screen use and rest.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(settings.bedtimeReminder?.enabled)}
+              aria-label={
+                lang === 'bn'
+                  ? 'ঘুমানোর প্রস্তুতি রিমাইন্ডার'
+                  : 'Bedtime Wind-Down Reminder'
+              }
+              onClick={() =>
+                onUpdateSettings({
+                  bedtimeReminder: {
+                    time: settings.bedtimeReminder?.time ?? '23:30',
+                    enabled: !settings.bedtimeReminder?.enabled,
+                  },
+                })
+              }
+              className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                settings.bedtimeReminder?.enabled
+                  ? 'bg-[#D5FA42]'
+                  : 'bg-slate-300 dark:bg-[#25413E]'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 rounded-full shadow-xs transition-transform ${
+                  settings.bedtimeReminder?.enabled
+                    ? 'translate-x-6 bg-[#0B1919]'
+                    : 'translate-x-1 bg-white'
+                }`}
+              />
+            </button>
+          </div>
+          <div className="mt-3 flex items-center gap-3">
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span>{lang === 'bn' ? 'রিমাইন্ডারের সময়' : 'Reminder time'}</span>
+              <input
+                type="time"
+                value={settings.bedtimeReminder?.time ?? '23:30'}
+                disabled={!settings.bedtimeReminder?.enabled}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    bedtimeReminder: {
+                      enabled: Boolean(settings.bedtimeReminder?.enabled),
+                      time: e.target.value || '23:30',
+                    },
+                  })
+                }
+                className="font-mono-num rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900"
+              />
+            </label>
+          </div>
         </div>
       </section>
 

@@ -1,5 +1,5 @@
 const { app, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, shell, nativeImage, screen, dialog, session } = require('electron');
-const { spawn, execFile } = require('node:child_process');
+const { spawn, execFile, execFileSync } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -183,19 +183,113 @@ const FIRST_RUN_FLAG = () => path.join(app.getPath('userData'), 'autostart-initi
 
 function getAppIconPath() {
   const unpackedBase = path.join(__dirname, '..').replace('app.asar', 'app.asar.unpacked');
-  const candidates = [
-    path.join(unpackedBase, 'build', 'icon.png'),
-    path.join(unpackedBase, 'build', 'icon.ico'),
-    path.join(__dirname, '..', 'build', 'icon.png'),
-    path.join(__dirname, '..', 'build', 'icon.ico'),
-  ];
+  const fileOrder = process.platform === 'win32'
+    ? ['icon.ico', 'icon.png']
+    : ['icon.png', 'icon.ico'];
+  const candidates = [];
+  for (const name of fileOrder) {
+    candidates.push(path.join(unpackedBase, 'build', name));
+    candidates.push(path.join(__dirname, '..', 'build', name));
+  }
   return candidates.find((p) => fs.existsSync(p)) || undefined;
+}
+
+const WIN_RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+const WIN_STARTUP_APPROVED_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run';
+const WIN_RUN_VALUE_NAME = 'DeskWell';
+const LEGACY_WIN_RUN_NAMES = ['electron.app.DeskWell', 'com.deskwell.app'];
+
+function getAutoStartExecutablePath() {
+  // electron-builder portable EXEs unpack to a temp folder; PORTABLE_EXECUTABLE_FILE holds the real persistent EXE path
+  const portablePath = process.env.PORTABLE_EXECUTABLE_FILE;
+  if (typeof portablePath === 'string' && portablePath.trim() && fs.existsSync(portablePath.trim())) {
+    return path.resolve(portablePath.trim());
+  }
+  return path.resolve(process.execPath);
+}
+
+function readAutoStartState() {
+  try {
+    const flagPath = FIRST_RUN_FLAG();
+    if (!fs.existsSync(flagPath)) return null;
+    const raw = JSON.parse(fs.readFileSync(flagPath, 'utf8'));
+    if (raw && typeof raw === 'object') {
+      return {
+        enabled: typeof raw.enabled === 'boolean' ? raw.enabled : null,
+        execPath: typeof raw.execPath === 'string' ? raw.execPath : '',
+      };
+    }
+  } catch {
+    // Ignore corrupt state file
+  }
+  return null;
+}
+
+function writeAutoStartState(enabled, execPath) {
+  try {
+    const flagPath = FIRST_RUN_FLAG();
+    fs.mkdirSync(path.dirname(flagPath), { recursive: true });
+    fs.writeFileSync(
+      flagPath,
+      JSON.stringify({
+        enabled: Boolean(enabled),
+        execPath: execPath || getAutoStartExecutablePath(),
+        updatedAt: new Date().toISOString(),
+      }),
+      'utf8'
+    );
+  } catch {
+    // Non-fatal
+  }
+}
+
+function queryWinRegRunValue(name) {
+  try {
+    const out = execFileSync(
+      'reg.exe',
+      ['query', WIN_RUN_KEY, '/v', name],
+      { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+    );
+    return out && out.toLowerCase().includes(name.toLowerCase()) ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+function isWinStartupApprovedBlocked(name) {
+  try {
+    const out = execFileSync(
+      'reg.exe',
+      ['query', WIN_STARTUP_APPROVED_KEY, '/v', name],
+      { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+    );
+    // REG_BINARY starting with 03 (or odd first byte) means disabled in Task Manager -> Startup
+    const match = out.match(/REG_BINARY\s+([0-9A-Fa-f]{2})/);
+    if (!match) return false;
+    const firstByte = parseInt(match[1], 16);
+    return Number.isFinite(firstByte) && (firstByte & 1) === 1;
+  } catch {
+    return false;
+  }
 }
 
 function getAutoStartEnabled() {
   try {
+    if (process.platform === 'win32') {
+      const hasPrimary = Boolean(queryWinRegRunValue(WIN_RUN_VALUE_NAME));
+      if (hasPrimary) {
+        return !isWinStartupApprovedBlocked(WIN_RUN_VALUE_NAME);
+      }
+      for (const legacy of LEGACY_WIN_RUN_NAMES) {
+        if (queryWinRegRunValue(legacy) && !isWinStartupApprovedBlocked(legacy)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    const exePath = getAutoStartExecutablePath();
     const withArgs = app.getLoginItemSettings({
-      path: process.execPath,
+      path: exePath,
       args: ['--hidden'],
     });
     if (withArgs.openAtLogin) return true;
@@ -206,14 +300,65 @@ function getAutoStartEnabled() {
 }
 
 function setAutoStartEnabled(enabled) {
+  const wantEnabled = Boolean(enabled);
+  const exePath = getAutoStartExecutablePath();
   try {
+    if (process.platform === 'win32') {
+      // Remove legacy duplicate Run entries so Task Manager only shows one clean DeskWell item
+      for (const legacy of LEGACY_WIN_RUN_NAMES) {
+        try {
+          execFileSync('reg.exe', ['delete', WIN_RUN_KEY, '/v', legacy, '/f'], {
+            windowsHide: true,
+            stdio: 'ignore',
+          });
+        } catch {
+          // Entry didn't exist
+        }
+      }
+
+      if (wantEnabled) {
+        const cmdValue = `"${exePath}" --hidden`;
+        execFileSync(
+          'reg.exe',
+          ['add', WIN_RUN_KEY, '/v', WIN_RUN_VALUE_NAME, '/t', 'REG_SZ', '/d', cmdValue, '/f'],
+          { windowsHide: true, stdio: 'ignore' }
+        );
+        // Clear any Task Manager disabled override when user explicitly enables auto-start
+        try {
+          execFileSync(
+            'reg.exe',
+            ['delete', WIN_STARTUP_APPROVED_KEY, '/v', WIN_RUN_VALUE_NAME, '/f'],
+            { windowsHide: true, stdio: 'ignore' }
+          );
+        } catch {
+          // Not present
+        }
+      } else {
+        try {
+          execFileSync(
+            'reg.exe',
+            ['delete', WIN_RUN_KEY, '/v', WIN_RUN_VALUE_NAME, '/f'],
+            { windowsHide: true, stdio: 'ignore' }
+          );
+        } catch {
+          // Entry didn't exist
+        }
+      }
+
+      const actual = getAutoStartEnabled();
+      writeAutoStartState(actual, exePath);
+      return actual;
+    }
+
     app.setLoginItemSettings({
-      openAtLogin: Boolean(enabled),
+      openAtLogin: wantEnabled,
       openAsHidden: true,
-      path: process.execPath,
-      args: enabled ? ['--hidden'] : [],
+      path: exePath,
+      args: ['--hidden'],
     });
-    return getAutoStartEnabled();
+    const actual = getAutoStartEnabled();
+    writeAutoStartState(actual, exePath);
+    return actual;
   } catch {
     return false;
   }
@@ -222,11 +367,18 @@ function setAutoStartEnabled(enabled) {
 function ensureDefaultAutoStartOnFirstRun() {
   if (!app.isPackaged) return;
   try {
-    const flagPath = FIRST_RUN_FLAG();
-    if (!fs.existsSync(flagPath)) {
+    const exePath = getAutoStartExecutablePath();
+    const saved = readAutoStartState();
+    if (!saved) {
+      const enabledNow = setAutoStartEnabled(true);
+      if (enabledNow) {
+        writeAutoStartState(true, exePath);
+      }
+      return;
+    }
+    // Respect explicit user disable; otherwise refresh stale Run-key path after move/update
+    if (saved.enabled === true && saved.execPath && path.resolve(saved.execPath) !== exePath) {
       setAutoStartEnabled(true);
-      fs.mkdirSync(path.dirname(flagPath), { recursive: true });
-      fs.writeFileSync(flagPath, JSON.stringify({ initializedAt: new Date().toISOString() }));
     }
   } catch {
     // Non-fatal if OS blocks login-item registration
@@ -381,7 +533,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 620,
     title: 'DeskWell',
-    backgroundColor: '#f0f7f6',
+    backgroundColor: '#0B1919',
     icon: iconPath,
     autoHideMenuBar: true,
     show: false,
@@ -398,7 +550,7 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 
   mainWindow.once('ready-to-show', () => {
-    const launchedHidden = process.argv.includes('--hidden');
+    const launchedHidden = process.argv.some((a) => String(a).toLowerCase() === '--hidden');
     if (!launchedHidden) {
       mainWindow.show();
     }
@@ -482,7 +634,11 @@ function rebuildTrayMenu() {
 
 function createTray() {
   const iconPath = getAppIconPath();
-  const trayImage = iconPath ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }) : nativeImage.createEmpty();
+  const trayImage = iconPath
+    ? (process.platform === 'win32' && iconPath.endsWith('.ico')
+        ? iconPath
+        : nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }))
+    : nativeImage.createEmpty();
   tray = new Tray(trayImage);
   tray.setToolTip('DeskWell — Screen-time & Health Companion');
   tray.on('click', () => showMainWindow());
@@ -513,6 +669,32 @@ public class DeskWellWin32 {
   public static extern bool QueryFullProcessImageName(IntPtr hProcess, int dwFlags, StringBuilder lpExeName, ref int lpdwSize);
   [DllImport("kernel32.dll", SetLastError = true)]
   public static extern bool CloseHandle(IntPtr hObject);
+  [StructLayout(LayoutKind.Sequential)]
+  public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
+  [DllImport("user32.dll")]
+  public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+  [DllImport("user32.dll")]
+  public static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint dwFlags);
+  [DllImport("user32.dll")]
+  public static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+  [DllImport("user32.dll")]
+  public static extern IntPtr GetDesktopWindow();
+  [DllImport("user32.dll")]
+  public static extern IntPtr GetShellWindow();
+
+  public static bool IsFullscreenWindow(IntPtr hWnd) {
+    if (hWnd == IntPtr.Zero || hWnd == GetDesktopWindow() || hWnd == GetShellWindow()) return false;
+    RECT wRect;
+    if (!GetWindowRect(hWnd, out wRect)) return false;
+    IntPtr hMon = MonitorFromWindow(hWnd, 2);
+    if (hMon == IntPtr.Zero) return false;
+    MONITORINFO mi = new MONITORINFO();
+    mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+    if (!GetMonitorInfo(hMon, ref mi)) return false;
+    return wRect.Left <= mi.rcMonitor.Left && wRect.Top <= mi.rcMonitor.Top && wRect.Right >= mi.rcMonitor.Right && wRect.Bottom >= mi.rcMonitor.Bottom;
+  }
 
   public static string GetExePath(uint pid) {
     IntPtr hProc = OpenProcess(0x1000, false, pid);
@@ -598,7 +780,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         }
       }
     }
-    $obj = @{ processName = $procName; windowTitle = $title; exePath = $exePath }
+    $isFull = [DeskWellWin32]::IsFullscreenWindow($hwnd)
+    $obj = @{ processName = $procName; windowTitle = $title; exePath = $exePath; isFullscreen = $isFull }
     [Console]::Out.WriteLine(($obj | ConvertTo-Json -Compress))
   } catch {
     [Console]::Out.WriteLine("{}")
@@ -640,6 +823,7 @@ function flushWinTrackerBuffer() {
             processName: procName,
             windowTitle: typeof parsed.windowTitle === 'string' ? parsed.windowTitle.trim() : '',
             exePath,
+            isFullscreen: Boolean(parsed.isFullscreen),
           });
         } else {
           resolve(null);
@@ -936,6 +1120,8 @@ async function getCurrentActiveApp() {
       appName: info.appName,
       processName: info.processName,
       windowTitle: info.windowTitle,
+      isFullscreen:
+        rawProc === 'explorer' || rawProc === 'dwm' ? false : Boolean(info.isFullscreen),
       ...(iconDataUrl ? { iconDataUrl } : {}),
     };
   } catch {
@@ -1178,7 +1364,8 @@ function registerIpcHandlers() {
     const safeExe = String(portableExePath || '').replace(/'/g, "''");
     return `
 $ErrorActionPreference = 'SilentlyContinue'
-Start-Sleep -Seconds 2
+try { Wait-Process -Id ${process.pid} -Timeout 15 -ErrorAction SilentlyContinue } catch {}
+Start-Sleep -Milliseconds 600
 $entries = @('Local Storage','Session Storage','Cache','Code Cache','GPUCache','DawnCache','DawnGraphiteCache','DawnWebGPUCache','Network','Shared Dictionary','blob_storage','cache','WebStorage','Service Worker','IndexedDB','Dictionaries','Crashpad','Preferences','Local State','Cookies','Cookies-journal','TransportSecurity','Trust Tokens','Trust Tokens-journal','lockfile','app-icons-cache.json','autostart-initialized.json','storage-location.json')
 function Clean-Dir($d) {
   if ([string]::IsNullOrWhiteSpace($d) -or -not (Test-Path -LiteralPath $d)) { return }
@@ -1187,20 +1374,38 @@ function Clean-Dir($d) {
   if ($r.TrimEnd('\\') -eq $rt.TrimEnd('\\')) { return }
   foreach ($e in $entries) {
     $p = Join-Path $r $e
-    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $p) {
+      for ($i = 0; $i -lt 5; $i++) {
+        Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue
+        if (-not (Test-Path -LiteralPath $p)) { break }
+        Start-Sleep -Milliseconds 500
+      }
+    }
   }
   $rem = Get-ChildItem -LiteralPath $r -Force -ErrorAction SilentlyContinue
   if (-not $rem -or $rem.Count -eq 0) { Remove-Item -LiteralPath $r -Force -ErrorAction SilentlyContinue }
 }
 Clean-Dir '${safeDir}'
 foreach ($a in @("$env:APPDATA\\DeskWell", "$env:APPDATA\\deskwell", "$env:LOCALAPPDATA\\DeskWell", "$env:LOCALAPPDATA\\deskwell", "$env:LOCALAPPDATA\\deskwell-updater")) {
-  if (Test-Path -LiteralPath $a) { Remove-Item -LiteralPath $a -Recurse -Force -ErrorAction SilentlyContinue }
+  if (Test-Path -LiteralPath $a) {
+    for ($i = 0; $i -lt 5; $i++) {
+      Remove-Item -LiteralPath $a -Recurse -Force -ErrorAction SilentlyContinue
+      if (-not (Test-Path -LiteralPath $a)) { break }
+      Start-Sleep -Milliseconds 500
+    }
+  }
 }
-foreach ($n in @('DeskWell','electron.app.DeskWell','com.deskwell.app')) {
-  Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name $n -ErrorAction SilentlyContinue
+foreach ($reg in @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run')) {
+  foreach ($n in @('DeskWell','electron.app.DeskWell','com.deskwell.app')) {
+    Remove-ItemProperty -Path $reg -Name $n -ErrorAction SilentlyContinue
+  }
 }
 if ('${safeExe}' -and (Test-Path -LiteralPath '${safeExe}')) {
-  Remove-Item -LiteralPath '${safeExe}' -Force -ErrorAction SilentlyContinue
+  for ($i = 0; $i -lt 6; $i++) {
+    Remove-Item -LiteralPath '${safeExe}' -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath '${safeExe}')) { break }
+    Start-Sleep -Milliseconds 600
+  }
 }
 `;
   }
@@ -1226,8 +1431,7 @@ if ('${safeExe}' -and (Test-Path -LiteralPath '${safeExe}')) {
         return { ok: false, error: 'In-app uninstall is supported on Windows desktop builds.' };
       }
 
-      // Stop auto-start & prevent late icon-cache writes
-      setAutoStartEnabled(false);
+      // Prevent late icon-cache writes during exit
       if (iconCacheSaveTimer) {
         clearTimeout(iconCacheSaveTimer);
         iconCacheSaveTimer = null;
@@ -1250,6 +1454,7 @@ if ('${safeExe}' -and (Test-Path -LiteralPath '${safeExe}')) {
         }
 
         const child = spawn(uninstallerPath, [], {
+          cwd: os.tmpdir(),
           detached: true,
           stdio: 'ignore',
         });
@@ -1258,25 +1463,42 @@ if ('${safeExe}' -and (Test-Path -LiteralPath '${safeExe}')) {
         isQuitting = true;
         setTimeout(() => {
           stopWindowsTracker();
+          try {
+            if (tray) {
+              tray.destroy();
+              tray = null;
+            }
+          } catch {
+            // Ignore
+          }
           app.exit(0);
         }, 250);
         return { ok: true, mode: 'installer' };
       }
 
       if (app.isPackaged) {
+        setAutoStartEnabled(false);
         const portableExe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
         const psScript = buildPortableCleanupCommand(dataToClean, portableExe);
         const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
         const child = spawn(
           'powershell.exe',
           ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
-          { detached: true, windowsHide: true, stdio: 'ignore' }
+          { cwd: os.tmpdir(), detached: true, windowsHide: true, stdio: 'ignore' }
         );
         child.unref();
 
         isQuitting = true;
         setTimeout(() => {
           stopWindowsTracker();
+          try {
+            if (tray) {
+              tray.destroy();
+              tray = null;
+            }
+          } catch {
+            // Ignore
+          }
           app.exit(0);
         }, 250);
         return { ok: true, mode: 'portable' };

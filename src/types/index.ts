@@ -11,6 +11,12 @@ export interface WorkingHours {
   enabled: boolean;
   start: string; // HH:mm
   end: string; // HH:mm
+  days?: number[]; // 0 (Sun) – 6 (Sat); defaults to all days when omitted
+}
+
+export interface BedtimeReminderSettings {
+  enabled: boolean;
+  time: string; // HH:mm
 }
 
 export type AppCategory =
@@ -61,7 +67,9 @@ export interface AppSettings {
   appCategories?: Record<string, AppCategory>;
   appDailyLimits?: Record<string, number>;
   nightGuard?: NightGuardSettings;
+  bedtimeReminder?: BedtimeReminderSettings;
   quietDuringGaming?: boolean;
+  quietDuringFullscreenOrMeetings?: boolean;
 }
 
 export interface Reminder {
@@ -130,6 +138,7 @@ export interface ActiveAppInfo {
   windowTitle: string;
   exePath?: string;
   iconDataUrl?: string;
+  isFullscreen?: boolean;
 }
 
 export interface SessionTag {

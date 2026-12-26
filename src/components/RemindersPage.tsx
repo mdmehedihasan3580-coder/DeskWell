@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { BellOff, Pencil, Play, Plus, Trash2, Volume2, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { BellOff, Lightbulb, Pencil, Play, Plus, Trash2, Volume2, X } from 'lucide-react';
 import type { AppSettings, Reminder, ReminderEvent, SoundPreset } from '../types';
 import { interpolate, TRANSLATIONS } from '../utils/i18n';
 import { playReminderSound } from '../utils/sound';
@@ -27,6 +27,15 @@ interface RemindersPageProps {
 }
 
 const EMOJI_CHOICES = ['🌿', '🧘', '☕', '🍎', '🫁', '🚶', '🪑', '✨'];
+const WEEKDAYS = [
+  { day: 0, en: 'Sun', bn: 'রবি' },
+  { day: 1, en: 'Mon', bn: 'সোম' },
+  { day: 2, en: 'Tue', bn: 'মঙ্গল' },
+  { day: 3, en: 'Wed', bn: 'বুধ' },
+  { day: 4, en: 'Thu', bn: 'বৃহ' },
+  { day: 5, en: 'Fri', bn: 'শুক্র' },
+  { day: 6, en: 'Sat', bn: 'শনি' },
+];
 
 export function RemindersPage({
   settings,
@@ -57,6 +66,46 @@ export function RemindersPage({
   const builtIn = reminders.filter((r) => !r.custom);
   const custom = reminders.filter((r) => r.custom);
   const recentEvents = [...events].sort((a, b) => b.timestamp - a.timestamp).slice(0, 8);
+
+  const activeDays = useMemo(() => {
+    const raw = settings.workingHours.days;
+    return Array.isArray(raw) && raw.length > 0 ? raw : [0, 1, 2, 3, 4, 5, 6];
+  }, [settings.workingHours.days]);
+
+  const toggleWorkingDay = (day: number) => {
+    const exists = activeDays.includes(day);
+    if (exists && activeDays.length <= 1) return;
+    const nextDays = exists
+      ? activeDays.filter((d) => d !== day)
+      : [...activeDays, day].sort((a, b) => a - b);
+    onUpdateSettings({
+      workingHours: {
+        ...settings.workingHours,
+        days: nextDays,
+      },
+    });
+  };
+
+  const mostSkippedInsight = useMemo(() => {
+    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const counts = new Map<string, number>();
+    for (const ev of events) {
+      if (ev.action !== 'skipped' || ev.timestamp < cutoff) continue;
+      counts.set(ev.reminderId, (counts.get(ev.reminderId) ?? 0) + 1);
+    }
+    let topId: string | null = null;
+    let topCount = 0;
+    for (const [id, count] of counts.entries()) {
+      if (count > topCount) {
+        topId = id;
+        topCount = count;
+      }
+    }
+    if (!topId || topCount < 2) return null;
+    const reminder = reminders.find((r) => r.id === topId);
+    if (!reminder) return null;
+    return { reminder, count: topCount };
+  }, [events, reminders]);
 
   const openCreate = () => {
     setEditing(null);
@@ -329,6 +378,33 @@ export function RemindersPage({
             </label>
           </div>
 
+          <div className="mt-4">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              {lang === 'bn' ? 'সক্রিয় দিনসমূহ' : 'Active Days'}
+            </span>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {WEEKDAYS.map((wd) => {
+                const selected = activeDays.includes(wd.day);
+                return (
+                  <button
+                    key={wd.day}
+                    type="button"
+                    disabled={!settings.workingHours.enabled}
+                    aria-pressed={selected}
+                    onClick={() => toggleWorkingDay(wd.day)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-45 ${
+                      selected
+                        ? 'border-[#D5FA42] bg-[#D5FA42] text-[#0B1919]'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-[#25413E] dark:bg-[#0F2120] dark:text-[#A5BFBC] dark:hover:bg-[#193533]'
+                    }`}
+                  >
+                    {lang === 'bn' ? wd.bn : wd.en}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <p className="mt-4 border-t border-slate-100 pt-3.5 text-xs leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
             {t.idleResetNote}
           </p>
@@ -386,6 +462,37 @@ export function RemindersPage({
           </div>
         </div>
       </section>
+
+      {/* Most-Skipped Reminder Insight (7-day local analytics) */}
+      {mostSkippedInsight && (
+        <section className="surface-card flex flex-col gap-3 rounded-2xl border border-[#D5FA42]/30 bg-white/95 p-4 dark:border-[#D5FA42]/25 dark:bg-[#142B2A] sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D5FA42]/15 text-[#7C9A0C] dark:text-[#D5FA42]">
+              <Lightbulb className="h-4.5 w-4.5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-900 dark:text-[#F5FAF9]">
+                {lang === 'bn'
+                  ? `গত ৭ দিনে "${mostSkippedInsight.reminder.nameBn || mostSkippedInsight.reminder.name}" সবচেয়ে বেশি স্কিপ করা হয়েছে (${formatDigits(mostSkippedInsight.count, lang, bn)} বার)`
+                  : `"${mostSkippedInsight.reminder.name}" was skipped most often in the last 7 days (${mostSkippedInsight.count} times)`}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-[#A5BFBC]">
+                {lang === 'bn'
+                  ? 'এই রিমাইন্ডারের ব্যবধান একটু বাড়িয়ে দিলে এটি মেনে চলা আরও সহজ হতে পারে।'
+                  : 'Consider increasing its interval slightly so it fits your workflow better.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => openEdit(mostSkippedInsight.reminder)}
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#D5FA42] px-3.5 py-2 text-xs font-semibold text-[#0B1919] transition-colors hover:bg-[#E2FF6A]"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            <span>{lang === 'bn' ? 'সময় পরিবর্তন করুন' : 'Adjust Interval'}</span>
+          </button>
+        </section>
+      )}
 
       {/* Built-in Reminders */}
       <section className="surface-card overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 dark:border-slate-800/80 dark:bg-[#111A18]/95">
